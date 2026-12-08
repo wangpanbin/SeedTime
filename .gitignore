@@ -1,0 +1,21 @@
+*.iml
+.gradle
+build/
+.kotlin/
+/captures
+.externalNativeBuild
+.cxx
+
+# 本机路径与 IDE 状态
+local.properties
+.idea/
+
+# 系统与临时产物
+.DS_Store
+Thumbs.db
+*.hprof
+*.log
+build-log-*.txt
+
+# Gradle wrapper 必须入库（全局 gitignore 里通常有 *.jar，这里显式放行）
+!gradle/wrapper/gradle-wrapper.jar

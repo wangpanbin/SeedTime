@@ -1,0 +1,8 @@
+# 统一换行：源码一律 LF，Windows 批处理保留 CRLF，二进制不参与文本转换
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.apk binary

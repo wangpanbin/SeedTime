@@ -1,0 +1,349 @@
+package com.binbin.seedtime.ui.home
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import java.util.Locale
+import com.binbin.seedtime.R
+import com.binbin.seedtime.di.ServiceLocator
+import com.binbin.seedtime.domain.stats.StatsAggregator
+import com.binbin.seedtime.domain.timer.TimerPhase
+import com.binbin.seedtime.service.FocusTimerService
+import com.binbin.seedtime.service.LockAccessibilityService
+import com.binbin.seedtime.ui.components.SectionCard
+import com.binbin.seedtime.ui.components.SettingRow
+import com.binbin.seedtime.ui.lockui.LockActivity
+import com.binbin.seedtime.ui.theme.GrowthGreen
+import com.binbin.seedtime.ui.theme.GrowthGreenInk
+import com.binbin.seedtime.ui.theme.NightBg
+import com.binbin.seedtime.ui.theme.NightSurfaceHigh
+import com.binbin.seedtime.ui.theme.TextPrimary
+import com.binbin.seedtime.ui.theme.TextSecondary
+import com.binbin.seedtime.ui.theme.TextTertiary
+import kotlinx.coroutines.launch
+
+/**
+ * 首页：一键开始专注。
+ *
+ * 布局顺序按「一眼能用」排：目标倒计时常驻在最上，
+ * 计时区最大，一键时长与科目标签紧挨着开始按钮。
+ */
+@Composable
+fun HomeScreen(
+    onOpenSubjects: () -> Unit,
+    onOpenDdays: () -> Unit,
+    onOpenLockConfig: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings = remember { ServiceLocator.settings(context) }
+    val timer by FocusTimerService.state.collectAsState()
+    val oneTap by settings.oneTapMinutes.collectAsState(initial = listOf(25, 45, 60))
+    val lockEnabled by settings.lockEnabled.collectAsState(initial = false)
+    val subjects by ServiceLocator.subjects(context).subjects
+        .collectAsState(initial = emptyList())
+    val ddays by ServiceLocator.ddays(context).ddays.collectAsState(initial = emptyList())
+
+    var selectedMinutes by remember { mutableStateOf(25) }
+    var selectedSubjectId by remember { mutableStateOf<Long?>(null) }
+
+    // 一键时长被改动后，当前选择若已失效则回到第一个
+    LaunchedEffect(oneTap) {
+        if (oneTap.isNotEmpty() && selectedMinutes !in oneTap) {
+            selectedMinutes = oneTap.first()
+        }
+    }
+
+    val running = timer.phase != TimerPhase.IDLE
+    val selectedSubject = subjects.firstOrNull { it.id == selectedSubjectId }
+    val serviceAlive = LockAccessibilityService.available
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NightBg)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 12.dp, bottom = 32.dp)
+    ) {
+        DdayBanner(ddays = ddays, onClick = onOpenDdays)
+
+        Spacer(Modifier.height(20.dp))
+
+        // 计时区：运行时显示倒计时，空闲时显示选中的时长
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(NightSurfaceHigh, RoundedCornerShape(20.dp))
+                .padding(vertical = 28.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (running) {
+                Text(
+                    text = formatRemaining(timer.remainingMillis),
+                    color = GrowthGreen,
+                    fontSize = 64.sp,
+                    style = MaterialTheme.typography.displayLarge
+                )
+            } else {
+                Text(
+                    text = formatMinutes(selectedMinutes),
+                    color = GrowthGreen,
+                    fontSize = 64.sp,
+                    style = MaterialTheme.typography.displayLarge
+                )
+            }
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = when {
+                running && timer.phase == TimerPhase.FOCUSING ->
+                    timer.subjectName ?: stringResource(R.string.home_running)
+                running -> stringResource(R.string.home_running)
+                else -> stringResource(R.string.home_one_tap_title)
+            },
+            color = TextSecondary,
+            fontSize = 13.sp,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        // 一键时长
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            oneTap.forEach { minutes ->
+                FilterChip(
+                    selected = !running && selectedMinutes == minutes,
+                    onClick = { selectedMinutes = minutes },
+                    label = { Text("$minutes") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = GrowthGreen,
+                        selectedLabelColor = GrowthGreenInk,
+                        labelColor = TextSecondary
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // 科目标签
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            subjects.forEach { subject ->
+                FilterChip(
+                    selected = selectedSubjectId == subject.id,
+                    onClick = {
+                        selectedSubjectId =
+                            if (selectedSubjectId == subject.id) null else subject.id
+                    },
+                    label = { Text(subject.name) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = GrowthGreen,
+                        selectedLabelColor = GrowthGreenInk,
+                        labelColor = TextSecondary
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        if (running) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        context.startService(
+                            Intent(context, FocusTimerService::class.java).apply {
+                                action = FocusTimerService.ACTION_STOP
+                            }
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(stringResource(R.string.home_stop), color = TextSecondary)
+                }
+                if (timer.lockActive) {
+                    OutlinedButton(
+                        onClick = {
+                            context.startActivity(
+                                Intent(context, LockActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.home_back_to_lock), color = TextSecondary)
+                    }
+                }
+            }
+        } else {
+            Button(
+                onClick = {
+                    val intent = Intent(context, FocusTimerService::class.java).apply {
+                        action = FocusTimerService.ACTION_START
+                        putExtra(FocusTimerService.EXTRA_MINUTES, selectedMinutes)
+                        putExtra(FocusTimerService.EXTRA_LOCK, lockEnabled)
+                        selectedSubject?.let {
+                            putExtra(FocusTimerService.EXTRA_SUBJECT_ID, it.id)
+                            putExtra(FocusTimerService.EXTRA_SUBJECT_NAME, it.name)
+                        }
+                    }
+                    ContextCompat.startForegroundService(context, intent)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GrowthGreen,
+                    contentColor = GrowthGreenInk
+                )
+            ) {
+                Text(stringResource(R.string.home_start))
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        SectionCard(title = stringResource(R.string.settings_lock)) {
+            SettingRow(
+                title = stringResource(R.string.settings_lock_enabled),
+                subtitle = if (lockEnabled && !serviceAlive) {
+                    stringResource(R.string.home_lock_unavailable)
+                } else {
+                    null
+                },
+                trailing = {
+                    Switch(
+                        checked = lockEnabled,
+                        onCheckedChange = { value ->
+                            scope.launch { settings.setLockEnabled(value) }
+                        }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_whitelist),
+                subtitle = stringResource(R.string.settings_lock_tier),
+                onClick = onOpenLockConfig
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        SectionCard(title = stringResource(R.string.home_subject_manage)) {
+            SettingRow(
+                title = stringResource(R.string.home_subject_manage),
+                onClick = onOpenSubjects
+            )
+            SettingRow(
+                title = stringResource(R.string.home_dday_manage),
+                onClick = onOpenDdays
+            )
+        }
+    }
+}
+
+/** 目标倒计时常驻条：主界面必须一直看得到最近的那个 */
+@Composable
+private fun DdayBanner(
+    ddays: List<com.binbin.seedtime.data.db.DdayEntity>,
+    onClick: () -> Unit
+) {
+    val today = StatsAggregator.startOfDay(System.currentTimeMillis())
+    val nearest = ddays.filter { it.date >= today }.minByOrNull { it.date }
+    val daysLeft = nearest?.let { ((it.date - today) / StatsAggregator.DAY_MILLIS).toInt() }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(NightSurfaceHigh, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = nearest?.title ?: stringResource(R.string.home_dday_none),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary
+            )
+            if (nearest != null && daysLeft != null) {
+                Text(
+                    text = if (daysLeft == 0) {
+                        stringResource(R.string.home_dday_today)
+                    } else {
+                        stringResource(R.string.home_dday_left, daysLeft)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = GrowthGreen
+                )
+            }
+        }
+        Text(
+            text = stringResource(R.string.home_dday_manage),
+            style = MaterialTheme.typography.labelLarge,
+            color = TextTertiary,
+            modifier = Modifier.clickable { onClick() }
+        )
+    }
+}
+
+private fun formatRemaining(millis: Long): String {
+    val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
+    return String.format(Locale.CHINA, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
+}
+
+private fun formatMinutes(minutes: Int): String = String.format(Locale.CHINA, "%02d:00", minutes)

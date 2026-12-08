@@ -1,0 +1,141 @@
+# 种时光（SeedTime）架构说明
+
+> 面向维护者。产品决策以 Plan 为唯一权威；本文只解释「代码是怎么组织的、为什么这么切」。
+
+## 1. 分层
+
+```
+app/src/main/java/com/binbin/seedtime/
+├── MainActivity.kt          唯一 Activity 入口（Compose 单 Activity）
+├── SeedTimeApp.kt           Application：通知渠道 + 提醒周期任务
+├── audio/WhiteNoisePlayer   纯程序合成的白噪音（无二进制素材）
+├── data/
+│   ├── db/                  Room 实体 / DAO / 哈希链 / 数据库单例
+│   ├── repo/                仓库层（科目、会话、D-Day、成就、设置）
+│   └── export/              JSON / CSV 导出、JSON 导入
+├── di/ServiceLocator.kt     手写依赖容器（不引 Hilt/Koin）
+├── domain/                  纯 Kotlin 逻辑，零 Android 依赖 → 可 JVM 单测
+│   ├── timer/               番茄状态机 + 时钟风控
+│   ├── stats/               账本聚合（日/周/月、科目占比、连击）
+│   ├── lock/                白名单判定、紧急退出配额、违规后果
+│   ├── remind/              四类提醒决策
+│   ├── achieve/             成就规则
+│   └── quote/               锁机励志语库
+├── service/
+│   ├── FocusTimerService    前台服务，计时状态唯一事实源
+│   ├── LockAccessibility…   无障碍拦截执行者
+│   ├── LockAdminReceiver    设备管理员（极限档防卸载）
+│   ├── BootReceiver         重启后恢复锁机会话
+│   ├── reminder/            WorkManager 周期提醒
+│   └── achievement/         成就同步与解锁通知
+├── ui/                      Compose 界面（只读状态，不写业务）
+└── util/                    PBKDF2 / PIN 哈希
+```
+
+### 关键划分原则
+
+1. **domain 层不 import android.***：所有判断逻辑（状态机、聚合、规则、配额、时钟风控）都是纯函数，才能在 `app/src/test` 里以 JVM 单测覆盖。这是本项目测试策略的地基。
+2. **Service 是唯一的状态写入方**：`TimerState` 由 `FocusTimerService` 持有（状态变量放在 companion，UI 冷启动也能读到 IDLE），界面只 `collectAsState` + 发 Intent 命令。
+3. **页面不接触 NavController**：所有导航接线集中在 `ui/nav/SeedTimeNavHost.kt`，页面签名统一 `XxxScreen(onBack: () -> Unit)`。
+4. **一个 Activity**：`MainActivity`（主页签）与 `LockActivity`（独立 task、全屏锁机界面）。
+
+## 2. 数据流
+
+```
+用户点「开始专注」
+        │  Intent(ACTION_START)
+        ▼
+FocusTimerService ──► TimerEngine（纯逻辑，elapsedRealtime 基准）
+        │                    │
+        │                    ▼
+        │             MutableStateFlow<TimerState>（companion）
+        │                    │
+        │        ┌───────────┴────────────┐
+        │        ▼                        ▼
+        │   HomeScreen / LockActivity     FocusTimerService.tick
+        │                                 ├─ 到点 → 落库（哈希链事务）
+        │                                 ├─ 违规 → ViolationEntity
+        │                                 └─ 锁机 → LockAccessibilityService
+        ▼
+SettingsRepository(DataStore)   Room(sessions/subjects/ddays/achievements/violations)
+        │                                    │
+        ▼                                    ▼
+ReminderWorker（30 分钟周期）        StatsAggregator → 账本页 / 成就页
+```
+
+## 3. 计时为什么用单调时钟
+
+- 基准是 `SystemClock.elapsedRealtime()`，用户改系统时间不会影响倒计时（在本次进程内）。
+- 墙钟只用于两条记录：落库的 `startedAt`，以及重启恢复。
+- `ClockGuard` 在 tick 中比较「墙钟增量 vs 单调时钟增量」，偏差超过 30 秒即把状态标记为 `degraded`（UI 提示「检测到系统时间被修改」）。**这是风控提示，不是安全边界。**
+
+### 「一键时长」只作用于第一轮
+
+首页的 25/45/60（或自定义）只决定**本次第一轮**专注的长度；休息结束进入下一轮时，长度回到设置里的「专注时长」。这是有意的：一键是「现在就想开始 45 分钟」，而番茄循环的节奏应该由配置决定。
+
+第一轮与后续轮次的边界在 `FocusTimerService` 的 tick 里：`BREAKING → FOCUSING` 时重置 `sessionStartedWall`（新一轮开始时间）并清空 `pendingViolations`（上一轮的违规已落库）。否则第二轮会把第一轮的 `startedAt` 和违规算到自己头上——这是开发期实际踩到的 bug。
+
+### 锁机状态为什么有 `LockRuntime`
+
+`FocusTimerService`（计时）与 `LockAccessibilityService`（拦截）是两个独立绑定的服务，谁先起来都不一定：用户可能刚授权无障碍，或者服务被系统杀掉后重建。如果只在「专注开始那一刻」把 `lockActive` 推给无障碍服务实例，实例还没连上就会丢锁。
+
+所以锁定状态放在进程级单例 `LockRuntime`（`@Volatile`），拦截侧**每次事件时直接读**：推模式换成读模式，天然自愈。进程被杀后状态归零，由 `BootReceiver` 从持久化的锁机会话恢复。
+
+> 这条是模拟器 E2E 时发现的：拦机完全没生效，日志显示无障碍服务当时尚未连接。
+
+## 4. 账本防篡改（哈希链）
+
+- 每条 `sessions` 行带 `prevHash` + `hash`，`hash = SHA256(canonical(字段串) + "|" + prevHash)`，链首 `prevHash = GENESIS`。
+- 写入与取链尾必须在同一事务（`SessionDao.appendWithChain`，`@Transaction`）。
+- 启动/账本页会 `verifyChain()`，返回第一处断裂下标；界面文案「账本完整 / 账本异常，第 N 条起对不上」。
+- 边界：本地库终究可以被有 root 的工具改写并重算全链，本机制是**检测**不是**阻止**。
+
+## 5. 依赖注入
+
+`ServiceLocator` 是手写单例容器（`@Volatile` + `synchronized`）。原因：这是自用侧载应用，Hilt 会带来注解处理器、构建时间与版本耦合风险，收益不成比例。
+
+## 6. 测试
+
+```powershell
+$env:JAVA_HOME='D:\develop\Java\jdk-25'; .\gradlew.bat testDebugUnitTest --no-daemon --console=plain
+```
+
+当前 73 个 JVM 用例，覆盖：
+
+| 目标 | 文件 |
+|---|---|
+| PBKDF2-HMAC-SHA256 标准向量、PIN 哈希 | `util/Pbkdf2Test` |
+| 番茄状态机（含长休轮次） | `domain/timer/TimerEngineTest` |
+| 时钟风控与重启恢复 | `domain/timer/ClockGuardTest` |
+| 账本聚合、日切、连击、跨夏令时 | `domain/stats/StatsAggregatorTest` |
+| 哈希链正常 / 篡改 / 断链 | `data/db/HashChainTest` |
+| 导出 JSON / CSV 往返（需真实 `org.json`） | `data/export/DataExporterTest` |
+| 提醒决策、静音时段 | `domain/remind/ReminderRulesTest` |
+| 成就进度与解锁 | `domain/achieve/AchievementRulesTest` |
+| 白名单判定、退出配额、违规后果 | `domain/lock/LockPolicyTest` |
+
+AES-GCM 加密导出未进 JVM 单测（`javax.crypto` 在单测里是 android.jar 的空壳），由真机验收脚本覆盖。
+
+单测已经真实报出一个生产缺陷，保留这件事作为提醒：`Pbkdf2.hexToBytes` 曾用 `Char.digitToIntOrNull()`（默认十进制）解析十六进制，
+`a–f` 全部静默变成 0，导致盐 / IV 解码错误。现改用 `Character.digit(c, 16)`，由 `十六进制编解码往返` 用例守住。
+
+## 8. 界面结构
+
+```
+SeedTimeNavHost（Scaffold + 底部导航）
+├─ 首页 HomeScreen ──► 科目 / 目标 / 锁机配置
+├─ 账本 StatsScreen（日/周/月 + 链完整性）
+├─ 成就 AchievementScreen
+└─ 设置 SettingsScreen ──► 锁机配置 / 白名单 / 权限引导
+```
+
+- 页面不知道 `NavController` 的存在，接线全部在 `ui/nav/SeedTimeNavHost.kt`。
+- `Scaffold` 只把**底部**内边距传给页面；顶部由各页面的 `statusBarsPadding()` 负责，
+  两边都加会出现双重留白（E2E 时实际看到过，已修）。
+- 导出 / 导入走 SAF（`CreateDocument` / `OpenDocument`）+ `contentResolver`，不申请存储权限。
+
+## 9. 已知取舍
+
+- **通知栏**：不遮挡、不隐藏他人通知（Plan 阶段用户主动决定不做）。
+- **防强制结束**：消费级 Android 无 API，做不到；`BootReceiver` 只在重启/换包后恢复。
+- **白噪音**：纯程序合成（偏离 Plan 原「预制素材 + 合成兜底」），体积为 0。

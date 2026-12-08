@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    设备管理员能力：只声明 force-lock。
+    不声明 wipe-data——数据抹除风险过高，本应用不会用到。
+    激活后的作用是「系统强制阻止卸载」，这是消费级 Android 上唯一硬保障。
+-->
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <force-lock />
+    </uses-policies>
+</device-admin>

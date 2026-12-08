@@ -1,0 +1,102 @@
+package com.binbin.seedtime.domain.timer
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 番茄状态机：IDLE → FOCUSING → BREAKING → FOCUSING …（纯逻辑，时间全部注入） */
+class TimerEngineTest {
+
+    private val config = PomodoroConfig(
+        focusMinutes = 25,
+        shortBreakMinutes = 5,
+        longBreakMinutes = 15,
+        longBreakEvery = 4
+    )
+    private val engine = TimerEngine(config)
+
+    private fun start(atRealtime: Long = 0L) =
+        engine.startFocus(subjectId = 1L, subjectName = "数学", nowRealtime = atRealtime, lockActive = true, plannedMillis = 25 * 60_000L)
+
+    @Test
+    fun `开始专注后剩余时间等于计划时长`() {
+        val state = start()
+        assertEquals(TimerPhase.FOCUSING, state.phase)
+        assertEquals(25 * 60_000L, state.remainingMillis)
+        assertEquals(0L, state.elapsedMillis)
+        assertTrue(state.running)
+    }
+
+    @Test
+    fun `计时推进只改变剩余与已用`() {
+        val state = engine.advance(start(), 60_000L)
+        assertEquals(TimerPhase.FOCUSING, state.phase)
+        assertEquals(24 * 60_000L, state.remainingMillis)
+        assertEquals(60_000L, state.elapsedMillis)
+    }
+
+    @Test
+    fun `到点后进入短休息并解除锁定`() {
+        val focus = start()
+        val breaking = engine.advance(focus, 25 * 60_000L)
+        assertEquals(TimerPhase.BREAKING, breaking.phase)
+        assertEquals(5 * 60_000L, breaking.plannedMillis)
+        assertFalse(breaking.lockActive)
+        assertEquals(1, breaking.cycleIndex)
+    }
+
+    @Test
+    fun `第四轮休息是长休`() {
+        var state = start()
+        var now = 0L
+        val breakLengths = ArrayList<Long>()
+
+        repeat(4) {
+            now += 25 * 60_000L // 专注跑完
+            state = engine.advance(state, now)
+            assertEquals(TimerPhase.BREAKING, state.phase)
+            breakLengths.add(state.plannedMillis)
+
+            now += state.plannedMillis // 休息跑完
+            state = engine.advance(state, now)
+            assertEquals(TimerPhase.FOCUSING, state.phase)
+        }
+
+        assertEquals(listOf(5 * 60_000L, 5 * 60_000L, 5 * 60_000L, 15 * 60_000L), breakLengths)
+    }
+
+    @Test
+    fun `休息结束回到专注且时长回到配置值`() {
+        var state = start()
+        state = engine.advance(state, 25 * 60_000L) // 进休息
+        state = engine.advance(state, 25 * 60_000L + 5 * 60_000L) // 休息结束
+        assertEquals(TimerPhase.FOCUSING, state.phase)
+        assertEquals(25 * 60_000L, state.plannedMillis)
+        assertEquals(0L, state.elapsedMillis)
+    }
+
+    @Test
+    fun `remaining 不会为负`() {
+        assertEquals(0L, engine.remaining(anchorRealtime = 0L, plannedMillis = 1000L, nowRealtime = 5000L))
+    }
+
+    @Test
+    fun `时钟回退不会产生负的已用时长`() {
+        assertEquals(0L, engine.elapsed(anchorRealtime = 5000L, nowRealtime = 1000L))
+    }
+
+    @Test
+    fun `IDLE 状态推进无副作用`() {
+        val idle = TimerState()
+        assertEquals(idle, engine.advance(idle, 12_345L))
+    }
+
+    @Test
+    fun `番茄配置决定休息长度`() {
+        assertEquals(5, config.breakMinutesAfterFocus(0))
+        assertEquals(5, config.breakMinutesAfterFocus(2))
+        assertEquals(15, config.breakMinutesAfterFocus(3))
+        assertEquals(15, config.breakMinutesAfterFocus(7))
+    }
+}

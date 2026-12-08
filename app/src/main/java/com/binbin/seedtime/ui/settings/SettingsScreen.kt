@@ -1,0 +1,832 @@
+package com.binbin.seedtime.ui.settings
+
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.binbin.seedtime.R
+import com.binbin.seedtime.audio.WhiteNoisePlayer
+import com.binbin.seedtime.data.export.DataExporter
+import com.binbin.seedtime.data.export.DataImporter
+import com.binbin.seedtime.data.repo.LockTier
+import com.binbin.seedtime.di.ServiceLocator
+import com.binbin.seedtime.service.achievement.AchievementSync
+import com.binbin.seedtime.service.reminder.ReminderScheduler
+import com.binbin.seedtime.ui.components.NumberStepper
+import com.binbin.seedtime.ui.components.PageHeader
+import com.binbin.seedtime.ui.components.SectionCard
+import com.binbin.seedtime.ui.components.SettingRow
+import com.binbin.seedtime.ui.theme.GrowthGreen
+import com.binbin.seedtime.ui.theme.GrowthGreenInk
+import com.binbin.seedtime.ui.theme.NightBg
+import com.binbin.seedtime.ui.theme.NightSurface
+import com.binbin.seedtime.ui.theme.TextPrimary
+import com.binbin.seedtime.ui.theme.TextSecondary
+import com.binbin.seedtime.ui.theme.TextTertiary
+import com.binbin.seedtime.ui.theme.WarnAmber
+import com.binbin.seedtime.util.PinHasher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 设置页。
+ *
+ * 布局顺序 = 使用频率：番茄 → 锁机 → 提醒 → 白噪音 → 数据。
+ * 界面只留开关与结论，解释性文字一律放 docs/。
+ *
+ * 导出 / 导入都走 SAF（CreateDocument / OpenDocument）+ contentResolver，
+ * 不申请任何存储权限——这也是「零网络、纯本地」的一部分。
+ *
+ * @SuppressLint：这里全部 getString 调用都发生在事件回调 / 协程里（不在组合期读资源），
+ * Compose 的 LocalContextGetResourceValueCall 无法区分这两种时机，故统一抑制。
+ */
+@android.annotation.SuppressLint("LocalContextGetResourceValueCall")
+@Composable
+fun SettingsScreen(
+    onOpenLockConfig: () -> Unit,
+    onOpenWhitelist: () -> Unit,
+    onOpenGuide: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings = remember { ServiceLocator.settings(context) }
+
+    val focusMinutes by settings.focusMinutes.collectAsState(initial = 25)
+    val shortBreak by settings.shortBreakMinutes.collectAsState(initial = 5)
+    val longBreak by settings.longBreakMinutes.collectAsState(initial = 15)
+    val longBreakEvery by settings.longBreakEvery.collectAsState(initial = 4)
+    val oneTap by settings.oneTapMinutes.collectAsState(initial = listOf(25, 45, 60))
+    val checkinThreshold by settings.checkinThresholdMinutes.collectAsState(initial = 25)
+
+    val lockEnabled by settings.lockEnabled.collectAsState(initial = false)
+    val tierName by settings.lockTier.collectAsState(initial = LockTier.STANDARD.name)
+    val escapeLimit by settings.escapeLimitPerDay.collectAsState(initial = 3)
+    val quoteEnabled by settings.quoteEnabled.collectAsState(initial = true)
+    val whitelist by settings.lockWhitelist.collectAsState(initial = emptySet())
+
+    val remindHabit by settings.remindHabit.collectAsState(initial = true)
+    val remindBreak by settings.remindBreak.collectAsState(initial = true)
+    val remindRegression by settings.remindRegression.collectAsState(initial = true)
+    val remindDday by settings.remindDday.collectAsState(initial = true)
+    val quietEnabled by settings.quietEnabled.collectAsState(initial = false)
+    val quietStart by settings.quietStartMinute.collectAsState(initial = 23 * 60)
+    val quietEnd by settings.quietEndMinute.collectAsState(initial = 7 * 60)
+    val exportEncrypt by settings.exportEncrypt.collectAsState(initial = false)
+
+    var pinConfigured by remember { mutableStateOf(false) }
+    var showTierDialog by remember { mutableStateOf(false) }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var showOneTapDialog by remember { mutableStateOf(false) }
+    var showClearDialog by remember { mutableStateOf(false) }
+    var showExportPasswordDialog by remember { mutableStateOf(false) }
+    var showImportPasswordDialog by remember { mutableStateOf(false) }
+
+    var pendingImport by remember { mutableStateOf<String?>(null) }
+    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
+    var noisePlaying by remember { mutableStateOf(WhiteNoisePlayer.isPlaying()) }
+    var noisePreset by remember { mutableStateOf(WhiteNoisePlayer.current ?: WhiteNoisePlayer.Preset.RAIN) }
+
+    LaunchedEffect(Unit) {
+        val (_, hash) = settings.currentEscapePin()
+        pinConfigured = hash.isNotEmpty()
+    }
+
+    fun toast(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    // ---- 导出 / 导入 ----
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val password = pendingExportPassword
+        pendingExportPassword = null
+        scope.launch {
+            val json = DataImporter.exportJson(context)
+            val payload = if (password.isNullOrEmpty()) json else DataExporter.encrypt(json, password)
+            val ok = writeText(context, uri, payload)
+            toast(
+                if (ok) context.getString(R.string.settings_export_done, fileName("json"))
+                else context.getString(R.string.settings_import_failed, "写入失败")
+            )
+        }
+    }
+
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val csv = DataImporter.exportCsv(context)
+            val ok = writeText(context, uri, csv)
+            toast(
+                if (ok) context.getString(R.string.settings_export_done, fileName("csv"))
+                else context.getString(R.string.settings_import_failed, "写入失败")
+            )
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val raw = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                }.getOrNull()
+            }
+            if (raw == null) {
+                toast(context.getString(R.string.settings_import_failed, "无法读取文件"))
+                return@launch
+            }
+            if (raw.trimStart().startsWith("{")) {
+                pendingImport = raw
+            } else {
+                // 加密文件：先要密码
+                pendingImport = raw
+                showImportPasswordDialog = true
+            }
+        }
+    }
+
+    fun runImport(raw: String, password: String?) {
+        scope.launch {
+            val result = DataImporter.import(context, raw, password)
+            if (result.ok) {
+                AchievementSync.sync(context)
+                val suffix = result.message?.let { " · $it" } ?: ""
+                toast(context.getString(R.string.settings_import_done, result.sessions) + suffix)
+            } else {
+                toast(context.getString(R.string.settings_import_failed, result.message ?: ""))
+            }
+        }
+    }
+
+    // 明文文件：读到就直接导入，不再多点一次确认
+    LaunchedEffect(pendingImport) {
+        val raw = pendingImport ?: return@LaunchedEffect
+        if (!showImportPasswordDialog) {
+            pendingImport = null
+            runImport(raw, null)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NightBg)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 28.dp)
+    ) {
+        PageHeader(title = stringResource(R.string.settings_title), onBack = { })
+
+        // ---- 番茄 ----
+        SectionCard(title = stringResource(R.string.settings_pomodoro)) {
+            NumberStepper(
+                label = stringResource(R.string.settings_focus_minutes),
+                value = focusMinutes,
+                range = 5..120,
+                onChange = { scope.launch { settings.setFocusMinutes(it) } }
+            )
+            NumberStepper(
+                label = stringResource(R.string.settings_short_break),
+                value = shortBreak,
+                range = 1..30,
+                onChange = { scope.launch { settings.setShortBreakMinutes(it) } }
+            )
+            NumberStepper(
+                label = stringResource(R.string.settings_long_break),
+                value = longBreak,
+                range = 5..60,
+                onChange = { scope.launch { settings.setLongBreakMinutes(it) } }
+            )
+            NumberStepper(
+                label = stringResource(R.string.settings_long_break_every, longBreakEvery),
+                value = longBreakEvery,
+                range = 2..8,
+                onChange = { scope.launch { settings.setLongBreakEvery(it) } }
+            )
+            NumberStepper(
+                label = stringResource(R.string.settings_checkin_threshold),
+                value = checkinThreshold,
+                range = 5..180,
+                onChange = { scope.launch { settings.setCheckinThresholdMinutes(it) } }
+            )
+            SettingRow(
+                title = stringResource(R.string.home_one_tap_title),
+                subtitle = oneTap.joinToString(" / "),
+                onClick = { showOneTapDialog = true }
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 锁机 ----
+        SectionCard(title = stringResource(R.string.settings_lock)) {
+            SettingRow(
+                title = stringResource(R.string.settings_lock_enabled),
+                subtitle = if (lockEnabled) stringResource(R.string.home_lock_on)
+                else stringResource(R.string.home_lock_off),
+                trailing = {
+                    Switch(
+                        checked = lockEnabled,
+                        onCheckedChange = { value ->
+                            scope.launch { settings.setLockEnabled(value) }
+                        }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_lock_tier),
+                subtitle = if (tierName == LockTier.EXTREME.name) {
+                    stringResource(R.string.settings_tier_extreme)
+                } else {
+                    stringResource(R.string.settings_tier_standard)
+                },
+                onClick = { showTierDialog = true }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_escape_pin),
+                subtitle = if (pinConfigured) stringResource(R.string.settings_escape_pin_set)
+                else stringResource(R.string.settings_escape_pin_unset),
+                onClick = { showPinDialog = true }
+            )
+            NumberStepper(
+                label = stringResource(R.string.settings_escape_limit),
+                value = escapeLimit,
+                range = 0..10,
+                onChange = { scope.launch { settings.setEscapeLimitPerDay(it) } }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_quote_enabled),
+                trailing = {
+                    Switch(
+                        checked = quoteEnabled,
+                        onCheckedChange = { value -> scope.launch { settings.setQuoteEnabled(value) } }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_whitelist),
+                subtitle = stringResource(R.string.settings_whitelist_count, whitelist.size),
+                onClick = onOpenWhitelist
+            )
+            SettingRow(
+                title = stringResource(R.string.lock_config_title),
+                onClick = onOpenLockConfig
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_permission_guide),
+                onClick = onOpenGuide
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 提醒 ----
+        SectionCard(title = stringResource(R.string.settings_reminders)) {
+            SettingRow(
+                title = stringResource(R.string.settings_remind_habit),
+                trailing = {
+                    Switch(
+                        checked = remindHabit,
+                        onCheckedChange = { value ->
+                            scope.launch {
+                                settings.setRemindHabit(value)
+                                ReminderScheduler.schedule(context)
+                            }
+                        }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_remind_break),
+                trailing = {
+                    Switch(
+                        checked = remindBreak,
+                        onCheckedChange = { value -> scope.launch { settings.setRemindBreak(value) } }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_remind_regression),
+                trailing = {
+                    Switch(
+                        checked = remindRegression,
+                        onCheckedChange = { value -> scope.launch { settings.setRemindRegression(value) } }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_remind_dday),
+                trailing = {
+                    Switch(
+                        checked = remindDday,
+                        onCheckedChange = { value -> scope.launch { settings.setRemindDday(value) } }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_quiet_enabled),
+                subtitle = stringResource(
+                    R.string.settings_quiet_window,
+                    formatHour(quietStart),
+                    formatHour(quietEnd)
+                ),
+                trailing = {
+                    Switch(
+                        checked = quietEnabled,
+                        onCheckedChange = { value -> scope.launch { settings.setQuietEnabled(value) } }
+                    )
+                }
+            )
+            if (quietEnabled) {
+                NumberStepper(
+                    label = stringResource(R.string.settings_quiet_start),
+                    value = quietStart / 60,
+                    range = 0..23,
+                    onChange = { hour -> scope.launch { settings.setQuietWindow(hour * 60, quietEnd) } }
+                )
+                NumberStepper(
+                    label = stringResource(R.string.settings_quiet_end),
+                    value = quietEnd / 60,
+                    range = 0..23,
+                    onChange = { hour -> scope.launch { settings.setQuietWindow(quietStart, hour * 60) } }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 白噪音 ----
+        SectionCard(title = stringResource(R.string.settings_noise)) {
+            SettingRow(
+                title = stringResource(R.string.noise_title),
+                subtitle = if (noisePlaying) noisePresetLabel(noisePreset) else stringResource(R.string.noise_off),
+                trailing = {
+                    Switch(
+                        checked = noisePlaying,
+                        onCheckedChange = { value ->
+                            if (value) WhiteNoisePlayer.play(noisePreset) else WhiteNoisePlayer.stop()
+                            noisePlaying = WhiteNoisePlayer.isPlaying()
+                        }
+                    )
+                }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WhiteNoisePlayer.Preset.entries.forEach { preset ->
+                    FilterChip(
+                        selected = noisePreset == preset,
+                        onClick = {
+                            noisePreset = preset
+                            if (noisePlaying) WhiteNoisePlayer.play(preset)
+                            noisePlaying = WhiteNoisePlayer.isPlaying()
+                        },
+                        label = { Text(noisePresetLabel(preset)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = GrowthGreen,
+                            selectedLabelColor = GrowthGreenInk,
+                            labelColor = TextSecondary
+                        )
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 数据 ----
+        SectionCard(title = stringResource(R.string.settings_data)) {
+            SettingRow(
+                title = stringResource(R.string.settings_export_json),
+                onClick = {
+                    if (exportEncrypt) showExportPasswordDialog = true
+                    else exportJsonLauncher.launch(fileName("json"))
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_export_csv),
+                onClick = { exportCsvLauncher.launch(fileName("csv")) }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_export_encrypt),
+                trailing = {
+                    Switch(
+                        checked = exportEncrypt,
+                        onCheckedChange = { value -> scope.launch { settings.setExportEncrypt(value) } }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_import),
+                onClick = {
+                    importLauncher.launch(
+                        arrayOf("application/json", "text/plain", "application/octet-stream")
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_verify_chain),
+                onClick = {
+                    scope.launch {
+                        val brokenAt = ServiceLocator.sessions(context).verifyChain()
+                        toast(
+                            if (brokenAt < 0) {
+                                context.getString(R.string.stats_chain_ok)
+                            } else {
+                                context.getString(R.string.stats_chain_broken, brokenAt + 1)
+                            }
+                        )
+                    }
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_clear),
+                onClick = { showClearDialog = true }
+            )
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        Text(
+            text = stringResource(R.string.settings_no_network),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextTertiary,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.settings_version, versionName(context)),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextTertiary,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    // ---- 对话框 ----
+
+    if (showTierDialog) {
+        TierDialog(
+            current = LockTier.from(tierName),
+            onDismiss = { showTierDialog = false },
+            onConfirm = { tier ->
+                scope.launch { settings.setLockTier(tier.name) }
+                showTierDialog = false
+            }
+        )
+    }
+
+    if (showPinDialog) {
+        PinSettingDialog(
+            onDismiss = { showPinDialog = false },
+            onSave = { pin ->
+                scope.launch {
+                    val salt = PinHasher.newSalt()
+                    settings.setEscapePin(PinHasher.hash(pin, salt), salt)
+                    pinConfigured = true
+                }
+                showPinDialog = false
+            }
+        )
+    }
+
+    if (showOneTapDialog) {
+        OneTapDialog(
+            current = oneTap,
+            onDismiss = { showOneTapDialog = false },
+            onSave = { minutes ->
+                scope.launch { settings.setOneTapMinutes(minutes) }
+                showOneTapDialog = false
+            }
+        )
+    }
+
+    if (showExportPasswordDialog) {
+        PasswordDialog(
+            onDismiss = { showExportPasswordDialog = false },
+            onConfirm = { password ->
+                showExportPasswordDialog = false
+                pendingExportPassword = password
+                exportJsonLauncher.launch(fileName("json"))
+            }
+        )
+    }
+
+    if (showImportPasswordDialog) {
+        PasswordDialog(
+            onDismiss = {
+                showImportPasswordDialog = false
+                pendingImport = null
+            },
+            onConfirm = { password ->
+                showImportPasswordDialog = false
+                val raw = pendingImport
+                pendingImport = null
+                if (raw != null) runImport(raw, password)
+            }
+        )
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            containerColor = NightSurface,
+            title = {
+                Text(
+                    text = stringResource(R.string.settings_clear_confirm),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                        scope.launch {
+                            ServiceLocator.sessions(context).clear()
+                            ServiceLocator.achievements(context).clear()
+                            toast(context.getString(R.string.settings_clear_done))
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
+// ---- 对话框实现 ----
+
+@Composable
+private fun TierDialog(
+    current: LockTier,
+    onDismiss: () -> Unit,
+    onConfirm: (LockTier) -> Unit
+) {
+    var selected by remember { mutableStateOf(current) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NightSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_lock_tier),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary
+            )
+        },
+        text = {
+            Column {
+                TierOption(
+                    label = stringResource(R.string.settings_tier_standard),
+                    selected = selected == LockTier.STANDARD,
+                    onClick = { selected = LockTier.STANDARD }
+                )
+                TierOption(
+                    label = stringResource(R.string.settings_tier_extreme),
+                    selected = selected == LockTier.EXTREME,
+                    onClick = { selected = LockTier.EXTREME }
+                )
+                if (selected == LockTier.EXTREME) {
+                    Spacer(Modifier.height(8.dp))
+                    // 二次确认的说明放在这里，避免切档后才发现多申请了设备管理员
+                    Text(
+                        text = stringResource(R.string.settings_tier_extreme_confirm),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WarnAmber
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(selected) }) {
+                Text(stringResource(R.string.action_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun TierOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = TextPrimary,
+            modifier = Modifier.padding(start = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun PinSettingDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    val valid = pin.length == 6 && pin.all { it.isDigit() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NightSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_escape_pin_dialog),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { input ->
+                    pin = input.filter { it.isDigit() }.take(6)
+                },
+                singleLine = true,
+                label = { Text(stringResource(R.string.escape_pin_hint)) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(pin) }, enabled = valid) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun OneTapDialog(
+    current: List<Int>,
+    onDismiss: () -> Unit,
+    onSave: (List<Int>) -> Unit
+) {
+    var text by remember { mutableStateOf(current.joinToString(",")) }
+    val parsed = text.split(',', '，')
+        .mapNotNull { it.trim().toIntOrNull() }
+        .filter { it in 1..240 }
+    val valid = parsed.isNotEmpty()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NightSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.home_one_tap_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.settings_one_tap)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(parsed.distinct()) }, enabled = valid) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun PasswordDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var password by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NightSurface,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_password),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary
+            )
+        },
+        text = {
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.settings_password)) },
+                visualTransformation = PasswordVisualTransformation()
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(password) }, enabled = password.isNotEmpty()) {
+                Text(stringResource(R.string.action_confirm))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+// ---- 工具函数 ----
+
+@Composable
+private fun noisePresetLabel(preset: WhiteNoisePlayer.Preset): String = when (preset) {
+    WhiteNoisePlayer.Preset.RAIN -> stringResource(R.string.noise_rain)
+    WhiteNoisePlayer.Preset.LIBRARY -> stringResource(R.string.noise_library)
+}
+
+/** 分钟数转「H:00」，静音时段显示用 */
+private fun formatHour(minuteOfDay: Int): String {
+    val hour = (minuteOfDay / 60).coerceIn(0, 23)
+    return String.format(Locale.CHINA, "%02d:00", hour)
+}
+
+private fun fileName(extension: String): String {
+    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.CHINA).format(Date())
+    return "seedtime-$stamp.$extension"
+}
+
+private fun versionName(context: Context): String = runCatching {
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
+}.getOrDefault("1.0")
+
+private fun writeText(context: Context, uri: Uri, text: String): Boolean =
+    runCatching {
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+        } != null
+    }.getOrDefault(false)

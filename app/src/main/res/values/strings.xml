@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">种时光</string>
+
+    <!-- 通用动作 -->
+    <string name="action_start">开始</string>
+    <string name="action_stop">结束</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_confirm">确定</string>
+    <string name="action_save">保存</string>
+    <string name="action_delete">删除</string>
+    <string name="action_add">新增</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_back">返回</string>
+    <string name="action_reset">重置</string>
+
+    <!-- 导航 -->
+    <string name="nav_home">首页</string>
+    <string name="nav_stats">账本</string>
+    <string name="nav_achievement">成就</string>
+    <string name="nav_settings">设置</string>
+
+    <!-- 首页 -->
+    <string name="home_dday_none">未设置目标</string>
+    <string name="home_dday_left">还有 %1$d 天</string>
+    <string name="home_dday_today">就是今天</string>
+    <string name="home_dday_overdue">已过期</string>
+    <string name="home_subject_none">未选科目</string>
+    <string name="home_subject_manage">科目</string>
+    <string name="home_dday_manage">目标</string>
+    <string name="home_start">开始专注</string>
+    <string name="home_stop">结束专注</string>
+    <string name="home_running">专注进行中</string>
+    <string name="home_lock_on">锁机已开启</string>
+    <string name="home_lock_off">锁机未开启</string>
+    <string name="home_lock_unavailable">拦截服务未开启，本次不锁定</string>
+    <string name="home_back_to_lock">回到锁机界面</string>
+    <string name="home_one_tap_title">一键时长</string>
+    <string name="home_one_tap_hint">25,45,60</string>
+    <string name="home_one_tap_saved">已保存</string>
+
+    <!-- 账本 -->
+    <string name="stats_range_day">日</string>
+    <string name="stats_range_week">周</string>
+    <string name="stats_range_month">月</string>
+    <string name="stats_total">总时长</string>
+    <string name="stats_streak">连续打卡</string>
+    <string name="stats_sessions">完成次数</string>
+    <string name="stats_by_subject">科目分布</string>
+    <string name="stats_empty">还没有记录</string>
+    <string name="stats_chain_ok">账本完整</string>
+    <string name="stats_chain_broken">账本异常，第 %1$d 条起对不上</string>
+    <string name="stats_days_unit">天</string>
+
+    <!-- 科目 -->
+    <string name="subject_manage">科目管理</string>
+    <string name="subject_add">新增科目</string>
+    <string name="subject_name">科目名称</string>
+    <string name="subject_color">颜色</string>
+    <string name="subject_delete_confirm">删除科目「%1$s」？</string>
+    <string name="subject_builtin">预置科目不可删除</string>
+    <string name="subject_empty">还没有科目</string>
+    <string name="subject_delete_used">该科目已有学习记录，删除后记录归入未分类</string>
+
+    <!-- D-Day -->
+    <string name="dday_manage">目标倒计时</string>
+    <string name="dday_add">新增目标</string>
+    <string name="dday_name">事件名称</string>
+    <string name="dday_date">日期</string>
+    <string name="dday_kind">类型</string>
+    <string name="dday_limit">最多 3 个目标</string>
+    <string name="dday_delete_confirm">删除目标「%1$s」？</string>
+    <string name="dday_left">还有 %1$d 天</string>
+    <string name="dday_overdue">已过期</string>
+    <string name="dday_empty">还没有目标</string>
+
+    <!-- 成就 -->
+    <string name="achievement_title">成就</string>
+    <string name="achievement_unlocked">已解锁</string>
+    <string name="achievement_locked">未解锁</string>
+    <string name="achievement_progress">%1$d / %2$d</string>
+    <string name="achievement_empty">还没有成就记录</string>
+
+    <!-- 设置 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_pomodoro">番茄</string>
+    <string name="settings_focus_minutes">专注时长（分钟）</string>
+    <string name="settings_short_break">短休息（分钟）</string>
+    <string name="settings_long_break">长休息（分钟）</string>
+    <string name="settings_long_break_every">每 %1$d 轮一次长休息</string>
+    <string name="settings_checkin_threshold">打卡阈值（分钟）</string>
+    <string name="settings_lock">锁机</string>
+    <string name="settings_lock_enabled">启用锁机</string>
+    <string name="settings_lock_tier">锁机档位</string>
+    <string name="settings_tier_standard">标准档</string>
+    <string name="settings_tier_extreme">极限档</string>
+    <string name="settings_tier_extreme_note">极限档会申请设备管理员，用于阻止卸载</string>
+    <string name="settings_escape_pin">退出密码</string>
+    <string name="settings_escape_pin_set">已设置</string>
+    <string name="settings_escape_pin_unset">未设置</string>
+    <string name="settings_escape_pin_dialog">设置 6 位数字密码</string>
+    <string name="settings_escape_limit">每日紧急退出次数</string>
+    <string name="settings_quote_enabled">显示励志语</string>
+    <string name="settings_whitelist">白名单</string>
+    <string name="settings_whitelist_count">已选 %1$d 个应用</string>
+    <string name="settings_permission_guide">权限与后台自启</string>
+    <string name="settings_reminders">提醒</string>
+    <string name="settings_remind_habit">习惯学习提醒</string>
+    <string name="settings_remind_break">久坐护眼提醒</string>
+    <string name="settings_remind_regression">遗忘回归提醒</string>
+    <string name="settings_remind_dday">D-Day 提醒</string>
+    <string name="settings_quiet">静音时段</string>
+    <string name="settings_quiet_enabled">启用静音时段</string>
+    <string name="settings_quiet_window">%1$s - %2$s</string>
+    <string name="settings_noise">白噪音</string>
+    <string name="settings_data">数据</string>
+    <string name="settings_export">导出数据</string>
+    <string name="settings_import">导入数据</string>
+    <string name="settings_export_encrypt">导出时加密</string>
+    <string name="settings_export_password">导出密码</string>
+    <string name="settings_export_done">已导出：%1$s</string>
+    <string name="settings_import_done">导入完成，%1$d 条记录</string>
+    <string name="settings_import_failed">导入失败：%1$s</string>
+    <string name="settings_verify_chain">校验账本完整性</string>
+    <string name="settings_clear">清空学习记录</string>
+    <string name="settings_clear_confirm">清空全部学习记录？</string>
+    <string name="settings_clear_done">已清空</string>
+    <string name="settings_one_tap">一键时长（分钟，逗号分隔）</string>
+    <string name="settings_quiet_start">静音开始（时）</string>
+    <string name="settings_quiet_end">静音结束（时）</string>
+    <string name="settings_password">密码</string>
+    <string name="settings_tier_extreme_confirm">极限档会申请设备管理员并启用防卸载，确认切换？</string>
+    <string name="settings_export_json">导出 JSON（可再导入）</string>
+    <string name="settings_export_csv">导出 CSV 报表</string>
+    <string name="settings_no_network">本应用不联网，所有数据只存在这台设备上</string>
+    <string name="settings_version">版本 %1$s</string>
+
+    <!-- 锁机配置 -->
+    <string name="lock_config_title">锁机配置</string>
+    <string name="lock_device_admin">设备管理员</string>
+    <string name="lock_device_admin_granted">已激活</string>
+    <string name="lock_device_admin_grant">去激活</string>
+    <string name="lock_device_admin_revoke">去停用</string>
+    <string name="lock_whitelist_title">允许使用的应用</string>
+    <string name="lock_whitelist_search">搜索应用</string>
+    <string name="lock_whitelist_empty">没有可选择的应用</string>
+    <string name="lock_whitelist_selected">已选 %1$d</string>
+    <string name="lock_whitelist_empty_selected">先选至少一个应用</string>
+
+    <!-- 权限引导 -->
+    <string name="guide_title">权限与后台自启</string>
+    <string name="guide_accessibility">无障碍服务</string>
+    <string name="guide_notification">通知</string>
+    <string name="guide_admin">设备管理员</string>
+    <string name="guide_overlay">悬浮窗</string>
+    <string name="guide_grant">去授权</string>
+    <string name="guide_granted">已开启</string>
+    <string name="guide_not_granted">未开启</string>
+    <string name="guide_rom_title">后台与自启清单</string>
+    <string name="guide_rom_note">各家 ROM 入口位置不同，按清单逐项确认</string>
+    <string name="guide_lock_blocked">锁机需要无障碍服务，否则无法拦截切出</string>
+
+    <!-- 锁机界面 -->
+    <string name="lock_title">锁机中</string>
+    <string name="lock_remaining">剩余时间</string>
+    <string name="lock_escape">紧急退出</string>
+    <string name="lock_constraint_best_effort">拦截约束：尽力而为</string>
+    <string name="lock_constraint_system">防卸载：系统强制</string>
+    <string name="lock_overlay_text">请回到专注中</string>
+    <string name="lock_service_unavailable">拦截服务未开启，本次不锁定</string>
+    <string name="lock_degraded">检测到系统时间被修改</string>
+
+    <!-- 紧急退出 -->
+    <string name="escape_quota_exhausted">今日紧急退出次数已用完，明天再来</string>
+    <string name="escape_wrong_pin">密码不正确</string>
+    <string name="escape_success">已退出，本次专注作废</string>
+    <string name="escape_pin_hint">6 位数字</string>
+    <string name="escape_pin_invalid">请输入 6 位数字</string>
+    <string name="escape_remaining">今天还可退出 %1$d 次</string>
+
+    <!-- 通知 -->
+    <string name="notification_timer_title">专注进行中</string>
+    <string name="notification_timer_text">保持专注，时间在流逝</string>
+    <string name="notification_channel_timer">计时中</string>
+    <string name="notification_channel_reminder">学习提醒</string>
+    <string name="notification_reminder_habit">该学习了</string>
+    <string name="notification_reminder_break">起来走两步，看看远处</string>
+    <string name="notification_reminder_regression">断了 %1$d 天，今天续上吗</string>
+    <string name="notification_reminder_dday">距离 %1$s 还有 %2$d 天</string>
+    <string name="notification_achievement">解锁成就：%1$s</string>
+
+    <!-- 白噪音 -->
+    <string name="noise_title">白噪音</string>
+    <string name="noise_off">关闭</string>
+    <string name="noise_rain">雨声</string>
+    <string name="noise_library">图书馆</string>
+
+    <!-- 无障碍服务描述（系统设置里显示） -->
+    <string name="accessibility_service_label">种时光 锁机拦截</string>
+    <string name="accessibility_service_description">用于在你专注期间检测是否切出了白名单应用，并遮挡后送回桌面。不读取屏幕内容，不上传任何数据。</string>
+    <string name="device_admin_label">种时光 防卸载</string>
+</resources>
