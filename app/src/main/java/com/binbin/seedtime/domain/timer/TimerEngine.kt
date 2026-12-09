@@ -1,10 +1,13 @@
 package com.binbin.seedtime.domain.timer
 
 /**
- * 计时状态机（Plan 状态语义）：IDLE → FOCUSING → BREAKING → IDLE。
+ * 计时状态机（Plan 状态语义）：IDLE → FOCUSING ↔ PAUSED → BREAKING → IDLE。
  * LOCKED 不是独立状态值，而是 FOCUSING 下的一个标记（是否锁机由设置决定）。
+ *
+ * PAUSED 是 v2 新增的第四个状态：暂停期间不推进、不计入账本，
+ * 锁机不解除（暂停不等于放弃，不触发违规后果）。
  */
-enum class TimerPhase { IDLE, FOCUSING, BREAKING }
+enum class TimerPhase { IDLE, FOCUSING, PAUSED, BREAKING }
 
 /** 计时状态快照。UI 只读，不反写。 */
 data class TimerState(
@@ -19,9 +22,17 @@ data class TimerState(
     val cycleIndex: Int = 0,
     val degraded: Boolean = false,
     val anchorRealtime: Long = 0L,
-    val anchorWallClock: Long = 0L
+    val anchorWallClock: Long = 0L,
+    /** 本次专注累计暂停时长（毫秒），不计入账本 */
+    val pausedMillis: Long = 0L,
+    /** 本次专注已完成的暂停次数（恢复时 +1） */
+    val pauseCount: Int = 0,
+    /** 当前这一段暂停的起点；不在暂停中时为 0 */
+    val pauseStartedRealtime: Long = 0L
 ) {
     val running: Boolean get() = phase != TimerPhase.IDLE
+
+    val paused: Boolean get() = phase == TimerPhase.PAUSED
 
     /** 进度 0f..1f，专注与休息都用它驱动环形进度 */
     val progress: Float
@@ -72,9 +83,37 @@ class TimerEngine(private val config: PomodoroConfig) {
         val minutes = when (phase) {
             TimerPhase.FOCUSING -> config.focusMinutes
             TimerPhase.BREAKING -> config.breakMinutesAfterFocus(cycleIndex)
-            TimerPhase.IDLE -> 0
+            TimerPhase.IDLE, TimerPhase.PAUSED -> 0
         }
         return minutes * 60_000L
+    }
+
+    /**
+     * 暂停：冻结剩余时间与已用时间。
+     * 锚点不动，恢复时再把锚点后移暂停的时长，
+     * 这样单调时钟基准不变，暂停期间不计入账本。
+     */
+    fun pause(state: TimerState, nowRealtime: Long): TimerState {
+        if (state.phase != TimerPhase.FOCUSING) return state
+        return state.copy(
+            phase = TimerPhase.PAUSED,
+            remainingMillis = remaining(state.anchorRealtime, state.plannedMillis, nowRealtime),
+            elapsedMillis = elapsed(state.anchorRealtime, nowRealtime),
+            pauseStartedRealtime = nowRealtime
+        )
+    }
+
+    /** 恢复：把锚点后移暂停掉的时长，剩余时间接着刚才继续 */
+    fun resume(state: TimerState, nowRealtime: Long): TimerState {
+        if (state.phase != TimerPhase.PAUSED) return state
+        val pausedFor = (nowRealtime - state.pauseStartedRealtime).coerceAtLeast(0L)
+        return state.copy(
+            phase = TimerPhase.FOCUSING,
+            anchorRealtime = state.anchorRealtime + pausedFor,
+            pausedMillis = state.pausedMillis + pausedFor,
+            pauseCount = state.pauseCount + 1,
+            pauseStartedRealtime = 0L
+        )
     }
 
     /**
@@ -84,6 +123,8 @@ class TimerEngine(private val config: PomodoroConfig) {
     fun advance(state: TimerState, nowRealtime: Long): TimerState {
         return when (state.phase) {
             TimerPhase.IDLE -> state
+            // 暂停中不推进：剩余时间冻结，锁机不动
+            TimerPhase.PAUSED -> state
             TimerPhase.FOCUSING -> {
                 if (isFocusFinished(state.anchorRealtime, state.plannedMillis, nowRealtime)) {
                     val nextCycle = state.cycleIndex + 1

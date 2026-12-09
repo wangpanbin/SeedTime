@@ -9,7 +9,15 @@ data class FocusRecord(
     val subjectId: Long?,
     val startedAt: Long,
     val actualMillis: Long,
-    val status: String
+    val status: String,
+    /** LIVE 实时 / BACKFILL 补录；展示时用来标注来源 */
+    val source: String = "LIVE"
+)
+
+/** 一天里某个小时的专注时长（0..23 点） */
+data class HourSlice(
+    val hour: Int,
+    val millis: Long
 )
 
 /** 科目时长分布 */
@@ -110,6 +118,44 @@ object StatsAggregator {
         }
         return streak
     }
+
+    /**
+     * 一天 24 小时的专注时长分布（跨零点与夏令时安全）。
+     *
+     * 按「本地小时」归集：一条跨越整点的记录会被拆到两个小时里，
+     * 所以分布值不会被记到起始小时上；夏令时跳过的小时自然为空，重复的小时合并。
+     */
+    fun hourlyDistribution(
+        records: List<FocusRecord>,
+        zone: TimeZone = TimeZone.getDefault()
+    ): List<HourSlice> {
+        val buckets = LongArray(24)
+        records
+            .filter { it.status == STATUS_COMPLETED && it.actualMillis > 0L }
+            .forEach { record ->
+                var cursor = record.startedAt
+                val end = record.startedAt + record.actualMillis
+                while (cursor < end) {
+                    val cal = Calendar.getInstance(zone)
+                    cal.timeInMillis = cursor
+                    val hour = cal.get(Calendar.HOUR_OF_DAY)
+                    cal.set(Calendar.MINUTE, 0)
+                    cal.set(Calendar.SECOND, 0)
+                    cal.set(Calendar.MILLISECOND, 0)
+                    cal.add(Calendar.HOUR_OF_DAY, 1)
+                    val segmentEnd = minOf(end, cal.timeInMillis)
+                    // 防御：时区数据异常时 nextHourStart 可能不大于 cursor，避免死循环
+                    if (segmentEnd <= cursor) break
+                    buckets[hour] += segmentEnd - cursor
+                    cursor = segmentEnd
+                }
+            }
+        return (0..23).map { HourSlice(hour = it, millis = buckets[it]) }
+    }
+
+    /** 分布里时长最大的小时；全为 0 时返回 null */
+    fun peakHour(slices: List<HourSlice>): HourSlice? =
+        slices.maxByOrNull { it.millis }?.takeIf { it.millis > 0L }
 
     /** 某天的起止（本地时区） */
     fun dayRange(timestamp: Long, zone: TimeZone = TimeZone.getDefault()): Pair<Long, Long> {

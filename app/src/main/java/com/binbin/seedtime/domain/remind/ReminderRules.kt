@@ -8,7 +8,10 @@ enum class ReminderType(val key: String) {
     HABIT("habit"),
     BREAK("break"),
     REGRESSION("regression"),
-    DDAY("dday")
+    DDAY("dday"),
+
+    /** 每周回顾：周日傍晚提醒一次，当周已经写过就不再推 */
+    WEEKLY_REVIEW("weekly_review")
 }
 
 /**
@@ -49,7 +52,11 @@ data class ReminderInput(
     /** 静音时段起止（分钟）；跨零点时 start > end */
     val quietStart: Int = 23 * 60,
     val quietEnd: Int = 7 * 60,
-    val quietEnabled: Boolean = false
+    val quietEnabled: Boolean = false,
+    /** 星期几：周一=1 … 周日=7 */
+    val dayOfWeek: Int = 1,
+    /** 当周是否已经写过每周回顾 */
+    val reviewDoneThisWeek: Boolean = false
 )
 
 /**
@@ -123,6 +130,22 @@ object ReminderRules {
         return ReminderDecision(ReminderType.DDAY, days)
     }
 
+    /** 每周回顾提醒的触发时间：周日 18:00 之后 */
+    const val REVIEW_REMIND_DAY_OF_WEEK = 7
+    const val REVIEW_REMIND_MINUTE = 18 * 60
+
+    /**
+     * 每周回顾提醒：周日傍晚，当周还没写过才推。
+     * 应用不主动联网，所以提醒只是「该回顾了」的本地提示。
+     */
+    fun weeklyReviewReminder(input: ReminderInput, enabled: Boolean): ReminderDecision? {
+        if (!enabled) return null
+        if (input.reviewDoneThisWeek) return null
+        if (input.dayOfWeek != REVIEW_REMIND_DAY_OF_WEEK) return null
+        if (input.minuteOfDay < REVIEW_REMIND_MINUTE) return null
+        return ReminderDecision(ReminderType.WEEKLY_REVIEW)
+    }
+
     /**
      * 汇总所有提醒。静音时段内一律不推（Plan 决策 14：统一静音时段）。
      */
@@ -131,7 +154,8 @@ object ReminderRules {
         habitEnabled: Boolean,
         breakEnabled: Boolean,
         regressionEnabled: Boolean,
-        ddayEnabled: Boolean
+        ddayEnabled: Boolean,
+        reviewEnabled: Boolean = false
     ): List<ReminderDecision> {
         if (input.quietEnabled && inQuietWindow(input.minuteOfDay, input.quietStart, input.quietEnd)) {
             return emptyList()
@@ -140,7 +164,8 @@ object ReminderRules {
             habitReminder(input, habitEnabled),
             breakReminder(input, breakEnabled),
             regressionReminder(input, regressionEnabled),
-            ddayReminder(input, ddayEnabled)
+            ddayReminder(input, ddayEnabled),
+            weeklyReviewReminder(input, reviewEnabled)
         )
     }
 

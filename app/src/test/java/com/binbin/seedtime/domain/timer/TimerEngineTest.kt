@@ -99,4 +99,56 @@ class TimerEngineTest {
         assertEquals(15, config.breakMinutesAfterFocus(3))
         assertEquals(15, config.breakMinutesAfterFocus(7))
     }
+
+    // ---- 暂停（v2 新增的第四态）----
+
+    @Test
+    fun `暂停后剩余时间冻结`() {
+        val focusing = engine.advance(start(), 10 * 60_000L)
+        val paused = engine.pause(focusing, 10 * 60_000L)
+        assertEquals(TimerPhase.PAUSED, paused.phase)
+        assertTrue(paused.paused)
+        assertEquals(15 * 60_000L, paused.remainingMillis)
+        assertEquals(10 * 60_000L, paused.elapsedMillis)
+
+        // 暂停期间推进不改变任何计时数字
+        val stillPaused = engine.advance(paused, 20 * 60_000L)
+        assertEquals(paused, stillPaused)
+        assertEquals(15 * 60_000L, stillPaused.remainingMillis)
+    }
+
+    @Test
+    fun `恢复后接着剩余时间继续且暂停时长不计入账本`() {
+        val focusing = engine.advance(start(), 10 * 60_000L)
+        val paused = engine.pause(focusing, 10 * 60_000L)
+        // 暂停 5 分钟
+        val resumed = engine.resume(paused, 15 * 60_000L)
+        assertEquals(TimerPhase.FOCUSING, resumed.phase)
+        assertEquals(1, resumed.pauseCount)
+        assertEquals(5 * 60_000L, resumed.pausedMillis)
+        // 锚点后移 5 分钟：15 分钟时已用仍是 10 分钟
+        assertEquals(10 * 60_000L, engine.elapsed(resumed.anchorRealtime, 15 * 60_000L))
+        assertEquals(15 * 60_000L, engine.remaining(resumed.anchorRealtime, resumed.plannedMillis, 15 * 60_000L))
+    }
+
+    @Test
+    fun `暂停两次各计一次且可观总暂停时长`() {
+        var state = engine.advance(start(), 5 * 60_000L)
+        state = engine.pause(state, 5 * 60_000L)
+        state = engine.resume(state, 8 * 60_000L) // 暂停 3 分钟
+        state = engine.advance(state, 10 * 60_000L)
+        state = engine.pause(state, 10 * 60_000L)
+        state = engine.resume(state, 12 * 60_000L) // 暂停 2 分钟
+        assertEquals(2, state.pauseCount)
+        assertEquals(5 * 60_000L, state.pausedMillis)
+        // 已用时长 = 12 分钟扣掉两次暂停的 5 分钟
+        assertEquals(7 * 60_000L, engine.elapsed(state.anchorRealtime, 12 * 60_000L))
+    }
+
+    @Test
+    fun `非专注状态调暂停或恢复无效`() {
+        val idle = TimerState()
+        assertEquals(idle, engine.pause(idle, 1_000L))
+        assertEquals(idle, engine.resume(idle, 1_000L))
+    }
 }
