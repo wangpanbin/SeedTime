@@ -44,10 +44,52 @@ object MigrationPlan {
     /**
      * 已登记的迁移步骤，按版本升序排列。
      *
-     * 本轮 schema 仍是 1，没有需要迁移的版本区间，所以是空表。
-     * 等 v2 的新表真正定稿，再在这里登记 1→2 的真实迁移。
+     * 1→2（v2）：专注会话加来源 / 暂停次数 / 备注三列，新增任务体系的五张表。
+     * 全部是「加表加列」，没有一句会丢数据的语句——账本不可再生。
      */
-    val steps: List<MigrationStep> = emptyList()
+    val steps: List<MigrationStep> = listOf(
+        MigrationStep(
+            from = 1,
+            to = 2,
+            description = "v2：会话增加来源/暂停次数/备注，新增项目、任务、子任务、收集箱、每周回顾",
+            statements = listOf(
+                // ---- 扩展 sessions：新列必须有默认值，老行才能直接补上 ----
+                "ALTER TABLE `sessions` ADD COLUMN `source` TEXT NOT NULL DEFAULT 'LIVE'",
+                "ALTER TABLE `sessions` ADD COLUMN `pauseCount` INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE `sessions` ADD COLUMN `note` TEXT",
+
+                // ---- 新表（语句与 Room 导出的 schema 逐字一致，否则版本校验会失败）----
+                "CREATE TABLE IF NOT EXISTS `projects` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, `note` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, `completedAt` INTEGER, `sortOrder` INTEGER NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS `tasks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`title` TEXT NOT NULL, `note` TEXT NOT NULL, `projectId` INTEGER, `subjectId` INTEGER, " +
+                    "`status` TEXT NOT NULL, `plannedPomodoros` INTEGER NOT NULL, `dueAt` INTEGER, " +
+                    "`repeatRule` TEXT NOT NULL, `isTemplate` INTEGER NOT NULL, `templateId` INTEGER, " +
+                    "`instanceDay` INTEGER, `createdAt` INTEGER NOT NULL, `completedAt` INTEGER, " +
+                    "`sortOrder` INTEGER NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS `subtasks` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`taskId` INTEGER NOT NULL, `title` TEXT NOT NULL, `done` INTEGER NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, `completedAt` INTEGER, `sortOrder` INTEGER NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS `inbox_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`title` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS `weekly_reviews` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`weekStart` INTEGER NOT NULL, `wins` TEXT NOT NULL, `blockers` TEXT NOT NULL, " +
+                    "`nextSteps` TEXT NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+
+                // ---- 新表索引 ----
+                "CREATE INDEX IF NOT EXISTS `index_projects_status` ON `projects` (`status`)",
+                "CREATE INDEX IF NOT EXISTS `index_tasks_projectId` ON `tasks` (`projectId`)",
+                "CREATE INDEX IF NOT EXISTS `index_tasks_subjectId` ON `tasks` (`subjectId`)",
+                "CREATE INDEX IF NOT EXISTS `index_tasks_status` ON `tasks` (`status`)",
+                "CREATE INDEX IF NOT EXISTS `index_tasks_dueAt` ON `tasks` (`dueAt`)",
+                "CREATE INDEX IF NOT EXISTS `index_tasks_templateId` ON `tasks` (`templateId`)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_tasks_templateId_instanceDay` ON `tasks` (`templateId`, `instanceDay`)",
+                "CREATE INDEX IF NOT EXISTS `index_subtasks_taskId` ON `subtasks` (`taskId`)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_weekly_reviews_weekStart` ON `weekly_reviews` (`weekStart`)"
+            )
+        )
+    )
 
     /**
      * 从 [BASE_VERSION] 升到 [targetVersion] 必经的每一级区间。

@@ -112,6 +112,31 @@ class MigrationPlanTest {
         )
     }
 
+    @Test
+    fun `缺少一级迁移时护栏会判为失败`() {
+        // 这就是「漏写迁移」的抓取方式：声明一个比现有计划更远的版本，
+        // 未登记的那一级必须出现在缺失列表里。
+        val missing = MigrationPlan.missingRanges(currentVersion + 1)
+        assertEquals(1, missing.size)
+        assertEquals(currentVersion, missing.single().from)
+        assertEquals(currentVersion + 1, missing.single().to)
+        assertFalse(MigrationPlan.coversAllVersions(currentVersion + 1))
+    }
+
+    @Test
+    fun `真实迁移会把新列与新表加上`() {
+        val step = MigrationPlan.steps.first { it.from == 1 && it.to == 2 }
+        val statements = step.statements.joinToString("\n")
+        // 会话新增的三个列（source / pauseCount / note）必须写进迁移
+        assertTrue(statements.contains("ADD COLUMN `source`"))
+        assertTrue(statements.contains("ADD COLUMN `pauseCount`"))
+        assertTrue(statements.contains("ADD COLUMN `note`"))
+        // 五张新表都要建出来
+        listOf("projects", "tasks", "subtasks", "inbox_items", "weekly_reviews").forEach { table ->
+            assertTrue("迁移里缺少表 $table", statements.contains("CREATE TABLE IF NOT EXISTS `$table`"))
+        }
+    }
+
     /** 读数据库构建源码里声明的 schema 版本号。 */
     private fun declaredVersion(): Int {
         val source = readBuildSource()

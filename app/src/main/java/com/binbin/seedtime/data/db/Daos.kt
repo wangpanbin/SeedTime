@@ -23,6 +23,12 @@ interface SessionDao {
     @Query("SELECT * FROM sessions ORDER BY id DESC LIMIT :limit")
     fun recent(limit: Int): Flow<List<SessionEntity>>
 
+    @Query("SELECT * FROM sessions WHERE id = :id")
+    suspend fun byId(id: Long): SessionEntity?
+
+    @Query("UPDATE sessions SET note = :note WHERE id = :id")
+    suspend fun updateNote(id: Long, note: String?)
+
     @Query("SELECT * FROM sessions WHERE status = 'COMPLETED' AND startedAt >= :from AND startedAt < :until")
     suspend fun completedBetween(from: Long, until: Long): List<SessionEntity>
 
@@ -129,6 +135,123 @@ interface ViolationDao {
     fun recent(limit: Int): Flow<List<ViolationEntity>>
 
     @Query("DELETE FROM violations")
+    suspend fun clear()
+}
+
+@Dao
+interface ProjectDao {
+    @Query("SELECT * FROM projects ORDER BY sortOrder ASC, id ASC")
+    fun all(): Flow<List<ProjectEntity>>
+
+    @Query("SELECT * FROM projects ORDER BY sortOrder ASC, id ASC")
+    suspend fun allOnce(): List<ProjectEntity>
+
+    @Query("SELECT * FROM projects WHERE id = :id")
+    suspend fun byId(id: Long): ProjectEntity?
+
+    @Insert
+    suspend fun insert(project: ProjectEntity): Long
+
+    @Update
+    suspend fun update(project: ProjectEntity)
+
+    @Query("DELETE FROM projects WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM projects")
+    suspend fun clear()
+}
+
+@Dao
+interface TaskDao {
+    @Query("SELECT * FROM tasks ORDER BY sortOrder ASC, id ASC")
+    fun all(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks ORDER BY sortOrder ASC, id ASC")
+    suspend fun allOnce(): List<TaskEntity>
+
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun byId(id: Long): TaskEntity?
+
+    @Query("SELECT * FROM tasks WHERE projectId = :projectId ORDER BY sortOrder ASC, id ASC")
+    suspend fun byProject(projectId: Long): List<TaskEntity>
+
+    @Insert
+    suspend fun insert(task: TaskEntity): Long
+
+    @Update
+    suspend fun update(task: TaskEntity)
+
+    @Query("DELETE FROM tasks WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("UPDATE tasks SET projectId = NULL WHERE projectId = :projectId")
+    suspend fun detachProject(projectId: Long)
+
+    @Query("DELETE FROM tasks")
+    suspend fun clear()
+}
+
+@Dao
+interface SubtaskDao {
+    @Query("SELECT * FROM subtasks ORDER BY sortOrder ASC, id ASC")
+    fun all(): Flow<List<SubtaskEntity>>
+
+    @Query("SELECT * FROM subtasks ORDER BY sortOrder ASC, id ASC")
+    suspend fun allOnce(): List<SubtaskEntity>
+
+    @Query("SELECT * FROM subtasks WHERE taskId = :taskId ORDER BY sortOrder ASC, id ASC")
+    suspend fun byTask(taskId: Long): List<SubtaskEntity>
+
+    @Insert
+    suspend fun insert(subtask: SubtaskEntity): Long
+
+    @Update
+    suspend fun update(subtask: SubtaskEntity)
+
+    @Query("DELETE FROM subtasks WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM subtasks WHERE taskId = :taskId")
+    suspend fun deleteByTask(taskId: Long)
+
+    @Query("DELETE FROM subtasks")
+    suspend fun clear()
+}
+
+@Dao
+interface InboxDao {
+    @Query("SELECT * FROM inbox_items ORDER BY createdAt DESC, id DESC")
+    fun all(): Flow<List<InboxItemEntity>>
+
+    @Query("SELECT * FROM inbox_items ORDER BY createdAt DESC, id DESC")
+    suspend fun allOnce(): List<InboxItemEntity>
+
+    @Insert
+    suspend fun insert(item: InboxItemEntity): Long
+
+    @Query("DELETE FROM inbox_items WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM inbox_items")
+    suspend fun clear()
+}
+
+@Dao
+interface WeeklyReviewDao {
+    @Query("SELECT * FROM weekly_reviews ORDER BY weekStart DESC")
+    fun all(): Flow<List<WeeklyReviewEntity>>
+
+    @Query("SELECT * FROM weekly_reviews ORDER BY weekStart DESC")
+    suspend fun allOnce(): List<WeeklyReviewEntity>
+
+    @Query("SELECT * FROM weekly_reviews WHERE weekStart = :weekStart")
+    suspend fun byWeek(weekStart: Long): WeeklyReviewEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(review: WeeklyReviewEntity): Long
+
+    @Query("DELETE FROM weekly_reviews")
     suspend fun clear()
 }
 

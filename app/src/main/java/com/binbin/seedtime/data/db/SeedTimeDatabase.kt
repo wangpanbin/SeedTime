@@ -13,9 +13,14 @@ import androidx.room.migration.Migration
         PomodoroCycleEntity::class,
         DdayEntity::class,
         ViolationEntity::class,
-        AchievementEntity::class
+        AchievementEntity::class,
+        ProjectEntity::class,
+        TaskEntity::class,
+        SubtaskEntity::class,
+        InboxItemEntity::class,
+        WeeklyReviewEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class SeedTimeDatabase : RoomDatabase() {
@@ -26,6 +31,11 @@ abstract class SeedTimeDatabase : RoomDatabase() {
     abstract fun ddayDao(): DdayDao
     abstract fun violationDao(): ViolationDao
     abstract fun achievementDao(): AchievementDao
+    abstract fun projectDao(): ProjectDao
+    abstract fun taskDao(): TaskDao
+    abstract fun subtaskDao(): SubtaskDao
+    abstract fun inboxDao(): InboxDao
+    abstract fun weeklyReviewDao(): WeeklyReviewDao
 
     companion object {
         @Volatile
