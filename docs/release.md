@@ -36,10 +36,10 @@ versionCode 由 tag 反算，所以**不可能出现「tag 涨了但 versionCode
 
 | Secret | 内容 |
 |---|---|
-| `SIGNING_KEYSTORE_BASE64` | `app/seedtime-release.jks` 的 base64 |
-| `SIGNING_STORE_PASSWORD` | `seedtime.release.storePassword` |
-| `SIGNING_KEY_ALIAS` | `seedtime.release.keyAlias` |
-| `SIGNING_KEY_PASSWORD` | `seedtime.release.keyPassword` |
+| `RELEASE_KEYSTORE_BASE64` | `app/seedtime-release.jks` 的 base64 |
+| `RELEASE_STORE_PASSWORD` | `seedtime.release.storePassword` |
+| `RELEASE_KEY_ALIAS` | `seedtime.release.keyAlias` |
+| `RELEASE_KEY_PASSWORD` | `seedtime.release.keyPassword` |
 
 ### Windows / PowerShell
 
@@ -50,7 +50,7 @@ cd D:\dev\workspace\AdPros\SeedTime
 
 # keystore → base64 临时文件 → secret → 立刻删除临时文件
 $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("app\seedtime-release.jks"))
-gh secret set SIGNING_KEYSTORE_BASE64 --body $b64
+gh secret set RELEASE_KEYSTORE_BASE64 --body $b64
 Remove-Variable b64
 
 # 从 local.properties 取值，不打印
@@ -58,9 +58,9 @@ $lp = @{}
 Get-Content local.properties | ForEach-Object {
   if ($_ -match '^\s*([^#=]+?)\s*=\s*(.*)$') { $lp[$matches[1]] = $matches[2] }
 }
-gh secret set SIGNING_STORE_PASSWORD --body $lp['seedtime.release.storePassword']
-gh secret set SIGNING_KEY_ALIAS     --body $lp['seedtime.release.keyAlias']
-gh secret set SIGNING_KEY_PASSWORD  --body $lp['seedtime.release.keyPassword']
+gh secret set RELEASE_STORE_PASSWORD --body $lp['seedtime.release.storePassword']
+gh secret set RELEASE_KEY_ALIAS     --body $lp['seedtime.release.keyAlias']
+gh secret set RELEASE_KEY_PASSWORD  --body $lp['seedtime.release.keyPassword']
 Remove-Variable lp
 
 gh secret list
@@ -71,12 +71,12 @@ gh secret list
 ```bash
 cd ~/workspace/SeedTime
 base64 -w0 app/seedtime-release.jks > /tmp/keystore.b64   # macOS: base64 -i app/seedtime-release.jks -o /tmp/keystore.b64
-gh secret set SIGNING_KEYSTORE_BASE64 < /tmp/keystore.b64
+gh secret set RELEASE_KEYSTORE_BASE64 < /tmp/keystore.b64
 rm -f /tmp/keystore.b64
 
-gh secret set SIGNING_STORE_PASSWORD --body "$(sed -n 's/^seedtime\.release\.storePassword=//p' local.properties)"
-gh secret set SIGNING_KEY_ALIAS      --body "$(sed -n 's/^seedtime\.release\.keyAlias=//p' local.properties)"
-gh secret set SIGNING_KEY_PASSWORD   --body "$(sed -n 's/^seedtime\.release\.keyPassword=//p' local.properties)"
+gh secret set RELEASE_STORE_PASSWORD --body "$(sed -n 's/^seedtime\.release\.storePassword=//p' local.properties)"
+gh secret set RELEASE_KEY_ALIAS      --body "$(sed -n 's/^seedtime\.release\.keyAlias=//p' local.properties)"
+gh secret set RELEASE_KEY_PASSWORD   --body "$(sed -n 's/^seedtime\.release\.keyPassword=//p' local.properties)"
 
 gh secret list
 ```
@@ -119,7 +119,7 @@ gh variable set EXPECTED_CERT_SHA256 --body "82288ddbf6d98535b6b8bffb536ddaa2023
 |---|---|
 | `versionCode 未递增` | 用了比上一个 Release 更低的 tag。`git tag -d` 删本地、`git push origin :refs/tags/<tag>` 删远端后重打 |
 | `没有生成已签名 APK` | 4 个 secret 有一个是空的（Gradle 缺凭据只 warning，不报错），按「一次性配置」重设 |
-| `签名证书指纹不符` | `SIGNING_KEYSTORE_BASE64` 与本地那份不是同一个 `.jks`；或 Variable 是换钥匙前的旧值 |
+| `签名证书指纹不符` | `RELEASE_KEYSTORE_BASE64` 与本地那份不是同一个 `.jks`；或 Variable 是换钥匙前的旧值 |
 | `Could not resolve …` / `Could not find platforms;android-37` | SDK 包名变更；workflow 已同时尝试 `android-37.0` 与 `android-37`，若两者都没有就手动 `sdkmanager --list | grep platforms` 再看 |
 | `No matching toolchains found … languageVersion=25` | setup-java 没跑成功；workflow 里已用 `-Dorg.gradle.java.installations.paths="$JAVA_HOME"` 兜底，仍失败就检查 `gradle/gradle-daemon-jvm.properties` 与 setup-java 的 `java-version` 是否一致 |
 | `permission denied: ./gradlew` | 忘了 `chmod +x gradlew`（仓库里提交的是 100644） |

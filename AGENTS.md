@@ -105,7 +105,7 @@ app/src/main/java/com/binbin/seedtime/
 ## 发布签名
 
 - release 签名配置在 `app/build.gradle.kts` 的 `signingConfigs` / `buildTypes.release`；凭据读取顺序为**环境变量 → `-P` 属性 → `local.properties`**（`SEEDTIME_RELEASE_STORE_FILE` / `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，也支持 `-Pseedtime.release.*`，最后才是 `local.properties` 的 `seedtime.release.*` 键）
-- **CI 用环境变量传口令**：这样口令不会出现在进程参数与构建日志里；GitHub Secrets 有 `SIGNING_KEYSTORE_BASE64` / `SIGNING_STORE_PASSWORD` / `SIGNING_KEY_ALIAS` / `SIGNING_KEY_PASSWORD` 四个，配置命令见 `docs/release.md`
+- **CI 用环境变量传口令**：这样口令不会出现在进程参数与构建日志里；GitHub Secrets 有 `RELEASE_KEYSTORE_BASE64` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD` 四个，配置命令见 `docs/release.md`
 - `local.properties` 与 keystore 文件（`app/seedtime-release.jks`、`*.jks`、`*.keystore`）都已在 `.gitignore` 中忽略；**密钥文件与口令都不得进入版本库，也不得写进 `app/build.gradle.kts`**
 - 凭据缺失时 release 仍会构建，但产物未签名并打印警告；本机 keystore 用 `keytool -genkeypair -keystore app/seedtime-release.jks -alias seedtime-release` 生成（口令随机生成后写入 `local.properties`）
 - 校验签名：`D:\dev\sdk\build-tools\36.0.0\apksigner.bat verify --print-certs app\build\outputs\apk\release\app-release.apk`

@@ -102,17 +102,17 @@ jobs:
       # 凭据缺失时 Gradle 只打 warning、产出未签名 APK，发布流程会在不知不觉中发废包。
       - name: 检查签名密钥是否配置
         env:
-          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           missing=0
-          for pair in "SIGNING_KEYSTORE_BASE64:$KEYSTORE_BASE64" \
-                      "SIGNING_STORE_PASSWORD:$STORE_PASSWORD" \
-                      "SIGNING_KEY_ALIAS:$KEY_ALIAS" \
-                      "SIGNING_KEY_PASSWORD:$KEY_PASSWORD"; do
+          for pair in "RELEASE_KEYSTORE_BASE64:$KEYSTORE_BASE64" \
+                      "RELEASE_STORE_PASSWORD:$STORE_PASSWORD" \
+                      "RELEASE_KEY_ALIAS:$KEY_ALIAS" \
+                      "RELEASE_KEY_PASSWORD:$KEY_PASSWORD"; do
             name="${pair%%:*}"
             value="${pair#*:}"
             if [ -z "$value" ]; then
@@ -124,7 +124,7 @@ jobs:
 
       - name: 解码 keystore 到临时目录
         env:
-          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           umask 077
@@ -136,9 +136,9 @@ jobs:
       # 口令只走环境变量：不进命令行、不进日志
       - name: 构建签名 release APK
         env:
-          SEEDTIME_RELEASE_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SEEDTIME_RELEASE_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SEEDTIME_RELEASE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SEEDTIME_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          SEEDTIME_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          SEEDTIME_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: >
           ./gradlew assembleRelease --stacktrace
           -Pseedtime.versionName=${{ steps.version.outputs.version }}
