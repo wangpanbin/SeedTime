@@ -18,6 +18,7 @@ import com.binbin.seedtime.domain.remind.ReminderDecision
 import com.binbin.seedtime.domain.remind.ReminderInput
 import com.binbin.seedtime.domain.remind.ReminderRules
 import com.binbin.seedtime.domain.remind.ReminderType
+import com.binbin.seedtime.domain.review.WeeklyReviewRules
 import com.binbin.seedtime.domain.stats.StatsAggregator
 import com.binbin.seedtime.domain.timer.TimerPhase
 import com.binbin.seedtime.service.FocusTimerService
@@ -51,7 +52,8 @@ class ReminderWorker(
                 habitEnabled = settings.remindHabit.first(),
                 breakEnabled = settings.remindBreak.first(),
                 regressionEnabled = settings.remindRegression.first(),
-                ddayEnabled = settings.remindDday.first()
+                ddayEnabled = settings.remindDday.first(),
+                reviewEnabled = settings.remindWeeklyReview.first()
             )
             decisions.forEach { deliver(context, it, built.ddayTitle) }
             Result.success()
@@ -109,10 +111,26 @@ class ReminderWorker(
                 habitWindowEnd = settings.habitWindowEnd.first(),
                 quietEnabled = settings.quietEnabled.first(),
                 quietStart = settings.quietStartMinute.first(),
-                quietEnd = settings.quietEndMinute.first()
+                quietEnd = settings.quietEndMinute.first(),
+                dayOfWeek = dayOfWeekMondayFirst(now),
+                reviewDoneThisWeek = reviewDoneThisWeek(context, now)
             ),
             ddayTitle = dday?.title
         )
+    }
+
+    /** 周一=1 … 周日=7 */
+    private fun dayOfWeekMondayFirst(timestamp: Long): Int {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = timestamp
+        val raw = cal.get(java.util.Calendar.DAY_OF_WEEK)
+        return if (raw == java.util.Calendar.SUNDAY) 7 else raw - 1
+    }
+
+    /** 当周是否已经写过每周回顾 */
+    private suspend fun reviewDoneThisWeek(context: Context, now: Long): Boolean {
+        val weekStart = WeeklyReviewRules.weekStart(now)
+        return ServiceLocator.reviews(context).allOnce().any { it.weekStart == weekStart }
     }
     /**
      * 同类当天只推一次，然后发通知（通知权限没给就静默跳过）。
@@ -188,6 +206,10 @@ class ReminderWorker(
                     ddayTitle ?: context.getString(R.string.notification_reminder_dday_placeholder),
                     value
                 ) to context.getString(R.string.notification_reminder_dday_body)
+
+            ReminderType.WEEKLY_REVIEW ->
+                context.getString(R.string.notification_reminder_review) to
+                    context.getString(R.string.notification_reminder_review_body)
         }
     }
 

@@ -4,9 +4,11 @@ import android.content.Context
 import com.binbin.seedtime.data.db.SeedTimeDatabase
 import com.binbin.seedtime.data.repo.AchievementRepository
 import com.binbin.seedtime.data.repo.DdayRepository
+import com.binbin.seedtime.data.repo.ReviewRepository
 import com.binbin.seedtime.data.repo.SessionRepository
 import com.binbin.seedtime.data.repo.SettingsRepository
 import com.binbin.seedtime.data.repo.SubjectRepository
+import com.binbin.seedtime.data.repo.TaskRepository
 import com.binbin.seedtime.data.repo.UpdateRepository
 
 /**
@@ -35,6 +37,12 @@ object ServiceLocator {
 
     @Volatile
     private var updateRepository: UpdateRepository? = null
+
+    @Volatile
+    private var taskRepository: TaskRepository? = null
+
+    @Volatile
+    private var reviewRepository: ReviewRepository? = null
 
     fun database(context: Context): SeedTimeDatabase =
         database ?: synchronized(this) {
@@ -70,6 +78,20 @@ object ServiceLocator {
         achievementRepository ?: synchronized(this) {
             achievementRepository ?: AchievementRepository(database(context).achievementDao())
                 .also { achievementRepository = it }
+        }
+
+    /** 任务体系：任务、子任务、项目、收集箱、重复任务展开 */
+    fun tasks(context: Context): TaskRepository =
+        taskRepository ?: synchronized(this) {
+            taskRepository ?: TaskRepository(database(context))
+                .also { taskRepository = it }
+        }
+
+    /** 每周回顾 */
+    fun reviews(context: Context): ReviewRepository =
+        reviewRepository ?: synchronized(this) {
+            reviewRepository ?: ReviewRepository(database(context))
+                .also { reviewRepository = it }
         }
 
     /** 检查更新：版本号在构造时读一次（进程随安装包更新而重启，无需热更） */

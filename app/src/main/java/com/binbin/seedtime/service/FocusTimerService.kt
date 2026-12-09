@@ -43,6 +43,8 @@ class FocusTimerService : android.app.Service() {
         const val ACTION_STOP = "com.binbin.seedtime.action.STOP"
         const val ACTION_ABORT = "com.binbin.seedtime.action.ABORT"
         const val ACTION_RESTORE = "com.binbin.seedtime.action.RESTORE"
+        const val ACTION_PAUSE = "com.binbin.seedtime.action.PAUSE"
+        const val ACTION_RESUME = "com.binbin.seedtime.action.RESUME"
 
         const val EXTRA_SUBJECT_ID = "subject_id"
         const val EXTRA_SUBJECT_NAME = "subject_name"
@@ -122,6 +124,8 @@ class FocusTimerService : android.app.Service() {
             // 未经验证的调用由 stopTimer 内部拒绝
             ACTION_STOP -> stopTimer()
             ACTION_ABORT -> stopTimer()
+            ACTION_PAUSE -> pauseTimer()
+            ACTION_RESUME -> resumeTimer()
         }
         return android.app.Service.START_STICKY
     }
@@ -270,6 +274,30 @@ class FocusTimerService : android.app.Service() {
         _state.value = current.copy(violationCount = pendingViolations.size)
     }
 
+    /**
+     * 暂停。只冻结计时，不解除锁机、不写账本、不作废本次专注。
+     */
+    fun pauseTimer() {
+        val current = _state.value
+        if (current.phase != TimerPhase.FOCUSING) return
+        ensureEngine()
+        _state.value = engine.pause(current, SystemClock.elapsedRealtime())
+        updateNotification()
+    }
+
+    /** 恢复：接着刚才的剩余时间走，暂停时长不计入账本 */
+    fun resumeTimer() {
+        val current = _state.value
+        if (current.phase != TimerPhase.PAUSED) return
+        ensureEngine()
+        val next = engine.resume(current, SystemClock.elapsedRealtime())
+        _state.value = next
+        // 恢复时把防改时间的基准重新对齐，否则暂停期间的时间差会被当成篡改
+        lastWallClock = System.currentTimeMillis()
+        lastRealtime = SystemClock.elapsedRealtime()
+        updateNotification()
+    }
+
     /** 到点落库。哈希链在 DAO 内同一事务完成。 */
     private suspend fun persistSession(state: TimerState) {
         val db = ServiceLocator.database(this@FocusTimerService)
@@ -285,7 +313,9 @@ class FocusTimerService : android.app.Service() {
             violationCount = state.violationCount,
             plannedBreakMinutes = config.shortBreakMinutes,
             prevHash = "",
-            hash = ""
+            hash = "",
+            source = SessionEntity.SOURCE_LIVE,
+            pauseCount = state.pauseCount
         )
         val id = db.sessionDao().appendWithChain(entity)
         // 违规流水挂到真实 session 上（此前会用未落库的 0 号 id）
@@ -358,7 +388,9 @@ class FocusTimerService : android.app.Service() {
                 violationCount = current.violationCount,
                 plannedBreakMinutes = 0,
                 prevHash = "",
-                hash = ""
+                hash = "",
+                source = SessionEntity.SOURCE_LIVE,
+                pauseCount = current.pauseCount
             )
             val id = db.sessionDao().appendWithChain(entity)
             violations.forEach { pkg ->
@@ -392,10 +424,21 @@ class FocusTimerService : android.app.Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val paused = _state.value.paused
         return NotificationCompat.Builder(this, NotificationChannels.TIMER)
             .setSmallIcon(R.drawable.ic_stat_seed)
-            .setContentTitle(getString(R.string.notification_timer_title))
-            .setContentText(getString(R.string.notification_timer_text))
+            .setContentTitle(
+                getString(
+                    if (paused) R.string.notification_timer_paused_title
+                    else R.string.notification_timer_title
+                )
+            )
+            .setContentText(
+                getString(
+                    if (paused) R.string.notification_timer_paused_text
+                    else R.string.notification_timer_text
+                )
+            )
             .setOngoing(true)
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_LOW)

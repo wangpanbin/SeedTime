@@ -3,7 +3,9 @@ package com.binbin.seedtime
 import android.app.Application
 import com.binbin.seedtime.data.repo.ThemePrefs
 import com.binbin.seedtime.di.ServiceLocator
+import com.binbin.seedtime.domain.task.RepeatExpander
 import com.binbin.seedtime.service.NotificationChannels
+import com.binbin.seedtime.service.lock.ScheduledLockScheduler
 import com.binbin.seedtime.service.reminder.ReminderScheduler
 import com.binbin.seedtime.service.update.UpdateCheckScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -37,9 +39,17 @@ class SeedTimeApp : Application() {
         // 读设置要 IO，所以丢到后台；WorkManager 在任意线程调用都安全。
         appScope.launch {
             runCatching {
-                if (ServiceLocator.settings(this@SeedTimeApp).currentUpdateAutoCheck()) {
+                val settings = ServiceLocator.settings(this@SeedTimeApp)
+                if (settings.currentUpdateAutoCheck()) {
                     UpdateCheckScheduler.schedule(this@SeedTimeApp)
                 }
+                // 定时锁机：开关开着就注册周期检查（KEEP 策略，重复注册无害）
+                if (settings.currentScheduledLockEnabled()) {
+                    ScheduledLockScheduler.schedule(this@SeedTimeApp)
+                }
+                // 重复任务：启动时把到期的模板展开成今天的实例（幂等）
+                ServiceLocator.tasks(this@SeedTimeApp)
+                    .expandRepeatingTasks(RepeatExpander.startOfDay(System.currentTimeMillis()))
             }
         }
     }

@@ -18,6 +18,9 @@ import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -43,10 +46,17 @@ class LockAccessibilityService : AccessibilityService() {
         val instance: LockAccessibilityService?
             get() = instanceRef?.get()
 
-        /** 服务是否处于可用状态——被系统杀后回调中断，此处用于降级提示 */
-        @Volatile
-        var available: Boolean = false
-            private set
+        // 服务可用状态：唯一事实源是这条 StateFlow。
+        // 界面订阅它，而不是在组合期读一次快照——用户在系统设置里开关无障碍服务后
+        // 回到应用，界面要立刻跟着变，否则会出现「服务已绑定却仍显示拦截服务未开启」。
+        private val _available = MutableStateFlow(false)
+
+        /** 服务是否处于可用状态（可观察）——被系统杀后回调中断，此处用于降级提示 */
+        val availableFlow: StateFlow<Boolean> = _available.asStateFlow()
+
+        /** 同步读取点：与 [availableFlow] 同源，不是第二个事实源 */
+        val available: Boolean
+            get() = _available.value
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -58,7 +68,7 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instanceRef = WeakReference(this)
-        available = true
+        _available.value = true
         LockRuntime.onServiceConnected()
         scope.launch {
             val stored = ServiceLocator.settings(this@LockAccessibilityService).lockWhitelist.first()
@@ -104,7 +114,7 @@ class LockAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        available = false
+        _available.value = false
         instanceRef = null
         LockRuntime.onServiceDisconnected()
         hideOverlay()
