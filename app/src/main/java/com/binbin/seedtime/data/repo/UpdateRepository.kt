@@ -50,7 +50,13 @@ class UpdateRepository(
 
     suspend fun check(): UpdateResult = withContext(Dispatchers.IO) {
         val json = runCatching { fetch() }.getOrElse { error ->
-            val reason = if (error is IOException) UpdateFailure.NETWORK else UpdateFailure.RESPONSE
+            // 区分「连不上」（网络/DNS/超时）与「连上了但响应不可用」（非 200），
+            // 否则 404（仓库私有 / 还没发版）会被错报成「连不上 GitHub」，排查会走错方向。
+            val reason = when (error) {
+                is HttpStatusException -> UpdateFailure.RESPONSE
+                is IOException -> UpdateFailure.NETWORK
+                else -> UpdateFailure.RESPONSE
+            }
             return@withContext UpdateResult.Failed(reason)
         }
 
@@ -79,12 +85,15 @@ class UpdateRepository(
         }
         try {
             val code = connection.responseCode
-            if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code")
+            if (code != HttpURLConnection.HTTP_OK) throw HttpStatusException(code)
             return connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
         } finally {
             connection.disconnect()
         }
     }
+
+    /** 非 200：不抛 IOException，免得被误归为「连不上」 */
+    private class HttpStatusException(val code: Int) : java.io.IOException("HTTP $code")
 
     companion object {
         /** 当前安装版本。进程随安装包更新而重启，所以缓存到 ServiceLocator 里是安全的。 */
