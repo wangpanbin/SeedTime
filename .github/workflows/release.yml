@@ -183,7 +183,14 @@ jobs:
           SHA=$(sha256sum "$ASSET" | awk '{print $1}')
 
           NOTES="$RUNNER_TEMP/release-notes.md"
+          # checkout 只会取到 commit，注解 tag 的「tag message」会丢；显式拉一次 tag 对象，
+          # 否则 %(contents) 拿到的是 commit message（首次发布就踩到了）。
+          git fetch --force --no-recurse-submodules origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" || true
           TAG_MESSAGE=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
+          # 轻量 tag（没有 tag message）时退回 commit body，总比空白强
+          if [ -z "$(printf '%s' "$TAG_MESSAGE" | tr -d '[:space:]')" ]; then
+            TAG_MESSAGE=$(git log -1 --pretty=%B)
+          fi
           {
             echo "## 种时光 v${VERSION}"
             echo
