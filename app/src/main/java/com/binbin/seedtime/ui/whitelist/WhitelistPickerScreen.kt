@@ -39,10 +39,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.binbin.seedtime.R
 import com.binbin.seedtime.di.ServiceLocator
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightOutline
-import com.binbin.seedtime.ui.theme.NightSurface
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.Outline
+import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -92,7 +92,7 @@ fun WhitelistPickerScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .systemBarsPadding()
     ) {
         ScreenHeader(
@@ -104,7 +104,7 @@ fun WhitelistPickerScreen(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.lock_whitelist_selected, selected.size),
                 style = MaterialTheme.typography.titleMedium,
-                color = GrowthGreen
+                color = Accent
             )
             Spacer(Modifier.height(4.dp))
             // 本行文案待并入 strings.xml：现有 string 没有「白名单作用」的说明文案

@@ -36,10 +36,10 @@ import com.binbin.seedtime.domain.stats.StatsAggregator
 import com.binbin.seedtime.domain.stats.StatsRange
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.StatTile
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.GrowthGreenInk
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightSurfaceHigh
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.AccentInk
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -78,7 +78,7 @@ fun StatsScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
@@ -91,8 +91,8 @@ fun StatsScreen() {
                     onClick = { range = item },
                     label = { Text(item.label) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = GrowthGreen,
-                        selectedLabelColor = GrowthGreenInk,
+                        selectedContainerColor = Accent,
+                        selectedLabelColor = AccentInk,
                         labelColor = TextSecondary
                     )
                 )
@@ -173,13 +173,13 @@ fun StatsScreen() {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
-                                .background(NightSurfaceHigh, RoundedCornerShape(3.dp))
+                                .background(SurfaceHigh, RoundedCornerShape(3.dp))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(slice.ratio.coerceIn(0f, 1f))
                                     .height(6.dp)
-                                    .background(GrowthGreen, RoundedCornerShape(3.dp))
+                                    .background(Accent, RoundedCornerShape(3.dp))
                             )
                         }
                     }

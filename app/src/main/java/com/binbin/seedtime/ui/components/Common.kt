@@ -24,9 +24,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.binbin.seedtime.R
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.NightOutline
-import com.binbin.seedtime.ui.theme.NightSurface
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.Outline
+import com.binbin.seedtime.ui.theme.Surface as SurfaceColor
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -66,7 +66,7 @@ fun SectionCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = NightSurface,
+        color = SurfaceColor,
         shape = RoundedCornerShape(16.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -114,7 +114,7 @@ fun SettingRow(
  */
 @Composable
 fun NavIcon(kind: Int, active: Boolean, modifier: Modifier = Modifier) {
-    val color = if (active) GrowthGreen else TextTertiary
+    val color = if (active) Accent else TextTertiary
     Canvas(modifier = modifier.size(22.dp)) {
         val w = size.width
         val h = size.height
@@ -173,7 +173,7 @@ fun StatTile(
         Text(
             text = value,
             style = MaterialTheme.typography.headlineMedium,
-            color = if (accent) GrowthGreen else TextPrimary
+            color = if (accent) Accent else TextPrimary
         )
         Text(
             text = label,
@@ -190,7 +190,7 @@ fun ThinDivider(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(NightOutline)
+            .background(Outline)
     )
 }
 

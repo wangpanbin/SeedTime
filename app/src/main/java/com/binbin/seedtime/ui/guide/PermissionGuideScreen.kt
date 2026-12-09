@@ -49,10 +49,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.binbin.seedtime.R
 import com.binbin.seedtime.service.LockAccessibilityService
 import com.binbin.seedtime.service.LockAdminReceiver
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightOutline
-import com.binbin.seedtime.ui.theme.NightSurface
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.Outline
+import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -90,7 +90,7 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .systemBarsPadding()
     ) {
         ScreenHeader(title = stringResource(R.string.guide_title), onBack = onBack)
@@ -186,11 +186,11 @@ private fun PermissionRow(title: String, granted: Boolean, onGrant: () -> Unit) 
                     stringResource(R.string.guide_not_granted)
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (granted) GrowthGreen else TextTertiary
+                color = if (granted) Accent else TextTertiary
             )
         }
         TextButton(onClick = onGrant) {
-            Text(stringResource(R.string.guide_grant), color = GrowthGreen)
+            Text(stringResource(R.string.guide_grant), color = Accent)
         }
     }
 }
@@ -201,7 +201,7 @@ private fun EntryButton(text: String, onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
     ) {
-        Text(text = text, color = GrowthGreen)
+        Text(text = text, color = Accent)
     }
 }
 
@@ -231,8 +231,8 @@ private fun ConfigCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(NightSurface)
-            .border(1.dp, NightOutline, RoundedCornerShape(16.dp)),
+            .background(Surface)
+            .border(1.dp, Outline, RoundedCornerShape(16.dp)),
         content = content
     )
 }

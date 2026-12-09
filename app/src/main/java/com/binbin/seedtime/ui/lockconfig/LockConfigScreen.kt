@@ -59,12 +59,12 @@ import com.binbin.seedtime.data.repo.LockTier
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.service.LockAdminReceiver
 import com.binbin.seedtime.ui.theme.DangerRed
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.GrowthGreenInk
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightOutline
-import com.binbin.seedtime.ui.theme.NightSurface
-import com.binbin.seedtime.ui.theme.NightSurfaceHigh
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.AccentInk
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.Outline
+import com.binbin.seedtime.ui.theme.Surface
+import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -129,7 +129,7 @@ fun LockConfigScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .systemBarsPadding()
     ) {
         ScreenHeader(title = stringResource(R.string.lock_config_title), onBack = onBack)
@@ -185,7 +185,7 @@ fun LockConfigScreen(onBack: () -> Unit) {
                                 stringResource(R.string.settings_escape_pin_unset)
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (pinConfigured) GrowthGreen else TextTertiary
+                            color = if (pinConfigured) Accent else TextTertiary
                         )
                     }
                     TextButton(onClick = { showPinDialog = true }) {
@@ -193,7 +193,7 @@ fun LockConfigScreen(onBack: () -> Unit) {
                             text = stringResource(
                                 if (pinConfigured) R.string.action_edit else R.string.action_add
                             ),
-                            color = GrowthGreen
+                            color = Accent
                         )
                     }
                 }
@@ -247,7 +247,7 @@ fun LockConfigScreen(onBack: () -> Unit) {
                                 stringResource(R.string.guide_not_granted)
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (adminActive) GrowthGreen else TextTertiary
+                            color = if (adminActive) Accent else TextTertiary
                         )
                     }
                     TextButton(
@@ -268,7 +268,7 @@ fun LockConfigScreen(onBack: () -> Unit) {
                                     R.string.lock_device_admin_grant
                                 }
                             ),
-                            color = GrowthGreen
+                            color = Accent
                         )
                     }
                 }
@@ -290,7 +290,7 @@ fun LockConfigScreen(onBack: () -> Unit) {
                         Text(
                             text = stringResource(R.string.settings_whitelist_count, whitelist.size),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = GrowthGreen
+                            color = Accent
                         )
                     }
                     if (whitelist.isNotEmpty()) {
@@ -330,7 +330,7 @@ fun LockConfigScreen(onBack: () -> Unit) {
                         scope.launch { settings.setLockTier(LockTier.EXTREME.name) }
                     }
                 ) {
-                    Text(stringResource(R.string.action_confirm), color = GrowthGreen)
+                    Text(stringResource(R.string.action_confirm), color = Accent)
                 }
             },
             dismissButton = {
@@ -418,7 +418,7 @@ private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                     }
                 }
             ) {
-                Text(stringResource(R.string.action_save), color = GrowthGreen)
+                Text(stringResource(R.string.action_save), color = Accent)
             }
         },
         dismissButton = {
@@ -455,8 +455,8 @@ private fun ConfigCard(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(NightSurface)
-            .border(1.dp, NightOutline, RoundedCornerShape(16.dp)),
+            .background(Surface)
+            .border(1.dp, Outline, RoundedCornerShape(16.dp)),
         content = content
     )
 }
@@ -503,7 +503,7 @@ private fun TierRow(label: String, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (selected) GrowthGreen else TextPrimary
+            color = if (selected) Accent else TextPrimary
         )
     }
 }
@@ -533,10 +533,10 @@ private fun LimitOption(value: Int, selected: Boolean, onClick: () -> Unit) {
             .width(44.dp)
             .height(36.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) GrowthGreen else NightSurfaceHigh)
+            .background(if (selected) Accent else SurfaceHigh)
             .border(
                 width = 1.dp,
-                color = if (selected) GrowthGreen else NightOutline,
+                color = if (selected) Accent else Outline,
                 shape = RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick),
@@ -545,7 +545,7 @@ private fun LimitOption(value: Int, selected: Boolean, onClick: () -> Unit) {
         Text(
             text = value.toString(),
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) GrowthGreenInk else TextSecondary
+            color = if (selected) AccentInk else TextSecondary
         )
     }
 }

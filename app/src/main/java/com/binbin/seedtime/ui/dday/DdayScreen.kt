@@ -45,9 +45,9 @@ import com.binbin.seedtime.data.repo.DdayRepository
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.ui.theme.DangerRed
 import com.binbin.seedtime.ui.theme.InfoBlue
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightOutline
-import com.binbin.seedtime.ui.theme.NightSurface
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.Outline
+import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -93,7 +93,7 @@ fun DdayScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -101,7 +101,7 @@ fun DdayScreen(onBack: () -> Unit) {
             title = stringResource(R.string.dday_manage),
             onBack = onBack
         )
-        HorizontalDivider(color = NightOutline)
+        HorizontalDivider(color = Outline)
 
         if (ddays.isEmpty()) {
             Box(
@@ -123,7 +123,7 @@ fun DdayScreen(onBack: () -> Unit) {
                         dday = dday,
                         onDelete = { deleteTarget = dday }
                     )
-                    HorizontalDivider(color = NightOutline)
+                    HorizontalDivider(color = Outline)
                 }
             }
         }
@@ -151,7 +151,7 @@ fun DdayScreen(onBack: () -> Unit) {
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = NightSurface,
+            containerColor = Surface,
             title = {
                 Text(
                     text = stringResource(R.string.dday_delete_confirm, target.title),
@@ -266,7 +266,7 @@ private fun AddDdayDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NightSurface,
+        containerColor = Surface,
         title = {
             Text(
                 text = stringResource(R.string.dday_add),
@@ -387,7 +387,9 @@ private data class DdayDraft(
 
 /**
  * 类型标签的颜色。只用既有语义色，不新增色系。
+ * 颜色现在跟着主题走，所以必须标 @Composable（只能在组合期取色）。
  */
+@Composable
 private fun kindColor(kind: String): Color = when (kind) {
     DdayRepository.KIND_POSTGRAD -> WarnAmber
     DdayRepository.KIND_CET -> InfoBlue
