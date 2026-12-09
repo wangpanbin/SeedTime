@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.binbin.seedtime.ui.theme.ThemeId
+import com.binbin.seedtime.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -21,7 +23,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
  */
 class SettingsRepository(context: Context) {
 
-    private val store = context.applicationContext.dataStore
+    private val appContext = context.applicationContext
+    private val store = appContext.dataStore
 
     // ---- 番茄与时长 ----
     object Keys {
@@ -61,6 +64,14 @@ class SettingsRepository(context: Context) {
 
         // ---- 隐私与数据 ----
         val EXPORT_ENCRYPT = booleanPreferencesKey("export_encrypt")
+
+        // ---- 检查更新（本应用唯一联网行为）----
+        val UPDATE_AUTO_CHECK = booleanPreferencesKey("update_auto_check")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+
+        // ---- 外观 ----
+        val THEME_ID = stringPreferencesKey("theme_id")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
     // ---- 番茄与时长 ----
@@ -98,6 +109,16 @@ class SettingsRepository(context: Context) {
     // ---- 隐私与数据 ----
     val exportEncrypt: Flow<Boolean> = store.data.map { it[Keys.EXPORT_ENCRYPT] ?: false }
 
+    // ---- 检查更新 ----
+    val updateAutoCheck: Flow<Boolean> = store.data.map { it[Keys.UPDATE_AUTO_CHECK] ?: false }
+    val lastUpdateCheckAt: Flow<Long> = store.data.map { it[Keys.LAST_UPDATE_CHECK_AT] ?: 0L }
+
+    // ---- 外观 ----
+    val themeId: Flow<String> =
+        store.data.map { it[Keys.THEME_ID] ?: ThemeId.DEFAULT.key }
+    val themeMode: Flow<String> =
+        store.data.map { it[Keys.THEME_MODE] ?: ThemeMode.DEFAULT.key }
+
     // ---- 挂起读取：供 Service / Worker 等非 Compose 场景使用 ----
     suspend fun currentEscapeLimit(): Int =
         store.data.first()[Keys.ESCAPE_LIMIT_PER_DAY] ?: 3
@@ -133,6 +154,9 @@ class SettingsRepository(context: Context) {
 
     suspend fun currentQuoteEnabled(): Boolean =
         store.data.first()[Keys.QUOTE_ENABLED] ?: true
+
+    suspend fun currentUpdateAutoCheck(): Boolean =
+        store.data.first()[Keys.UPDATE_AUTO_CHECK] ?: false
 
     suspend fun currentOneTapMinutes(): List<Int> =
         (store.data.first()[Keys.ONE_TAP_MINUTES] ?: "25,45,60")
@@ -201,6 +225,48 @@ class SettingsRepository(context: Context) {
     }
     suspend fun setExportEncrypt(v: Boolean) = store.edit { it[Keys.EXPORT_ENCRYPT] = v }
 
+    // ---- 检查更新 ----
+    suspend fun setUpdateAutoCheck(v: Boolean) = store.edit { it[Keys.UPDATE_AUTO_CHECK] = v }
+    suspend fun setLastUpdateCheckAt(v: Long) = store.edit { it[Keys.LAST_UPDATE_CHECK_AT] = v }
+
+    // ---- 外观 ----
+    /**
+     * 写主题时**双写**：DataStore 是事实源，[ThemePrefs] 是启动缓存。
+     * 只改一处会让「切了主题但下次冷启动还是旧色」这件事以最难查的形式出现。
+     */
+    suspend fun setThemeId(id: ThemeId) {
+        store.edit { it[Keys.THEME_ID] = id.key }
+        ThemePrefs.writeThemeId(appContext, id)
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        store.edit { it[Keys.THEME_MODE] = mode.key }
+        ThemePrefs.writeMode(appContext, mode)
+    }
+
+    /**
+     * 首次启动 / 从旧版本升级后的一次性默认值决定：
+     * - DataStore 里已经有任何旧键 → 老用户，落「深色」，画面与升级前一致；
+     * - 干净的 DataStore → 新安装，落「跟随系统」。
+     *
+     * 只在 [ThemePrefs.needsBootstrap] 为真时被调用（见 SeedTimeApp）。
+     */
+    suspend fun bootstrapTheme() {
+        val prefs = store.data.first()
+        val storedId = prefs[Keys.THEME_ID]?.let { ThemeId.from(it) }
+        val storedMode = prefs[Keys.THEME_MODE]?.let { ThemeMode.from(it) }
+        val hasLegacyKeys = prefs.asMap().isNotEmpty()
+        val mode = storedMode ?: if (hasLegacyKeys) ThemeMode.DARK else ThemeMode.SYSTEM
+        val id = storedId ?: ThemeId.DEFAULT
+
+        store.edit {
+            it[Keys.THEME_ID] = id.key
+            it[Keys.THEME_MODE] = mode.key
+        }
+        ThemePrefs.writeThemeId(appContext, id)
+        ThemePrefs.writeMode(appContext, mode)
+    }
+
     // ---- 紧急退出配额（跨自然日重置）----
     /**
      * 读取今日已用次数。若记录的日期不是今天，按 0 计（跨自然日重置）。
@@ -254,6 +320,10 @@ class SettingsRepository(context: Context) {
                 }
             }
         }
+        // 导入会把主题一起写进 DataStore；镜下不动就会出现「导入成功但主题没变」
+        val restored = store.data.first()
+        ThemePrefs.writeThemeId(appContext, ThemeId.from(restored[Keys.THEME_ID]))
+        ThemePrefs.writeMode(appContext, ThemeMode.from(restored[Keys.THEME_MODE]))
     }
 
     private fun <T> keysOf(vararg ks: Preferences.Key<T>): Map<String, Preferences.Key<T>> =
@@ -267,17 +337,20 @@ class SettingsRepository(context: Context) {
     )
 
     private val longKeys = keysOf(
-        Keys.LOCK_SESSION_STARTED_AT, Keys.LOCK_SESSION_PLANNED_MILLIS
+        Keys.LOCK_SESSION_STARTED_AT, Keys.LOCK_SESSION_PLANNED_MILLIS,
+        // 检查更新时间戳也要跟着导出/导入走，否则换机后「上次检查」会诡异地重置
+        Keys.LAST_UPDATE_CHECK_AT
     )
 
     private val boolKeys = keysOf(
         Keys.LOCK_ENABLED, Keys.QUOTE_ENABLED, Keys.REMIND_HABIT, Keys.REMIND_BREAK,
-        Keys.REMIND_REGRESSION, Keys.REMIND_DDAY, Keys.QUIET_ENABLED, Keys.EXPORT_ENCRYPT
+        Keys.REMIND_REGRESSION, Keys.REMIND_DDAY, Keys.QUIET_ENABLED, Keys.EXPORT_ENCRYPT,
+        Keys.UPDATE_AUTO_CHECK
     )
 
     private val stringKeys = keysOf(
         Keys.LOCK_TIER, Keys.ESCAPE_PIN_HASH, Keys.ESCAPE_PIN_SALT, Keys.ESCAPE_USED_DATE,
-        Keys.ONE_TAP_MINUTES, Keys.LOCK_SESSION_SUBJECT
+        Keys.ONE_TAP_MINUTES, Keys.LOCK_SESSION_SUBJECT, Keys.THEME_ID, Keys.THEME_MODE
     )
 
     private val setKeys = keysOf(Keys.LOCK_WHITELIST)

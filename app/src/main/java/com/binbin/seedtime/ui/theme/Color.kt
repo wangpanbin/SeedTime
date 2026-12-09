@@ -1,30 +1,49 @@
 package com.binbin.seedtime.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 
 /**
- * 单主色：生长绿 #3FBF7F。
- * 其余全部中性灰阶，强调色收敛为一个（见 Plan 决策 6）。
+ * 语义色入口。全部是 `@Composable` 只读属性：值由当前主题与明暗决定，
+ * 真正的色值表在 [Palette.kt]（纯 Kotlin，不依赖 Compose）。
+ *
+ * 这样写的好处是调用点保持「`color = TextPrimary`」这种直白形态（历史上有 280+ 处），
+ * 而颜色会随主题切换自动重组；代价是非组合期（普通函数、`remember{}` 里）引用会编译报错——
+ * 这正是我们要的护栏，把颜色往正确的时机推。
+ *
+ * 命名保持明暗中立：不要 reintroduce `NightXxx` 这类只在深色下成立的名字。
  */
-val GrowthGreen = Color(0xFF3FBF7F)
-val GrowthGreenDim = Color(0xFF2E8F5B)
-val GrowthGreenBright = Color(0xFF5FD69A)
 
-// 背景层
-val NightBg = Color(0xFF0E1210)
-val NightSurface = Color(0xFF161B18)
-val NightSurfaceHigh = Color(0xFF1E2521)
-val NightOutline = Color(0xFF2C3530)
+/** 强调色：按钮底、进度环、选中态、关键数字 */
+val Accent: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accent.toColor()
 
-// 文本层
-val TextPrimary = Color(0xFFE8EDE9)
-val TextSecondary = Color(0xFF9AA79F)
-val TextTertiary = Color(0xFF6B7870)
+/** 强调色的深一档：只作容器底色（primaryContainer），不承载正文 */
+val AccentDim: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accentDim.toColor()
 
-// 语义色：仅用于状态表达，不作为装饰
-val DangerRed = Color(0xFFE5645C)
-val WarnAmber = Color(0xFFE0A93B)
-val InfoBlue = Color(0xFF5B9BD5)
+/** 强调色的亮一档：底部导航选中文字等需要更高亮度的场合 */
+val AccentBright: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accentBright.toColor()
 
-/** 主色上的前景色（深色底 + 亮绿按钮用） */
-val GrowthGreenInk = Color(0xFF07130C)
+/** 强调色/语义色底上的前景色（反色文字） */
+val AccentInk: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.accentInk.toColor()
+
+// 背景层：页面底 → 卡片 → 卡片内的次级面
+val Bg: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.bg.toColor()
+val Surface: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.surface.toColor()
+val SurfaceHigh: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.surfaceHigh.toColor()
+
+/** 分割线 / 输入框描边 */
+val Outline: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.outline.toColor()
+
+// 文本层：三级递弱
+val TextPrimary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.textPrimary.toColor()
+val TextSecondary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.textSecondary.toColor()
+val TextTertiary: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.textTertiary.toColor()
+
+// 语义色：只表达状态，不作装饰；不随主题色相变（红永远是红）
+val DangerRed: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.danger.toColor()
+val WarnAmber: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.warn.toColor()
+val InfoBlue: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.info.toColor()
+
+/** 色表用 Long 存 0xAARRGGBB，这里统一转 Compose Color */
+internal fun Long.toColor(): Color = Color(this)

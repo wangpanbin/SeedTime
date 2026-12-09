@@ -54,10 +54,10 @@ import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.SettingRow
 import com.binbin.seedtime.ui.lock.EscapeDialog
 import com.binbin.seedtime.ui.lockui.LockActivity
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.GrowthGreenInk
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightSurfaceHigh
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.AccentInk
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -105,7 +105,7 @@ fun HomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
@@ -119,21 +119,21 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(NightSurfaceHigh, RoundedCornerShape(20.dp))
+                .background(SurfaceHigh, RoundedCornerShape(20.dp))
                 .padding(vertical = 28.dp),
             contentAlignment = Alignment.Center
         ) {
             if (running) {
                 Text(
                     text = formatRemaining(timer.remainingMillis),
-                    color = GrowthGreen,
+                    color = Accent,
                     fontSize = 64.sp,
                     style = MaterialTheme.typography.displayLarge
                 )
             } else {
                 Text(
                     text = formatMinutes(selectedMinutes),
-                    color = GrowthGreen,
+                    color = Accent,
                     fontSize = 64.sp,
                     style = MaterialTheme.typography.displayLarge
                 )
@@ -169,8 +169,8 @@ fun HomeScreen(
                     onClick = { selectedMinutes = minutes },
                     label = { Text("$minutes") },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = GrowthGreen,
-                        selectedLabelColor = GrowthGreenInk,
+                        selectedContainerColor = Accent,
+                        selectedLabelColor = AccentInk,
                         labelColor = TextSecondary
                     )
                 )
@@ -195,8 +195,8 @@ fun HomeScreen(
                     },
                     label = { Text(subject.name) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = GrowthGreen,
-                        selectedLabelColor = GrowthGreenInk,
+                        selectedContainerColor = Accent,
+                        selectedLabelColor = AccentInk,
                         labelColor = TextSecondary
                     )
                 )
@@ -264,8 +264,8 @@ fun HomeScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = GrowthGreen,
-                    contentColor = GrowthGreenInk
+                    containerColor = Accent,
+                    contentColor = AccentInk
                 )
             ) {
                 Text(stringResource(R.string.home_start))
@@ -327,7 +327,7 @@ private fun DdayBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(NightSurfaceHigh, RoundedCornerShape(14.dp))
+            .background(SurfaceHigh, RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -345,7 +345,7 @@ private fun DdayBanner(
                         stringResource(R.string.home_dday_left, daysLeft)
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = GrowthGreen
+                    color = Accent
                 )
             }
         }

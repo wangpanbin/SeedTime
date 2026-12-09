@@ -10,8 +10,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import com.binbin.seedtime.data.repo.ThemePrefs
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.domain.lock.WhitelistPolicy
+import com.binbin.seedtime.ui.theme.SeedPalettes
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -164,11 +166,14 @@ class LockAccessibilityService : AccessibilityService() {
             gravity = Gravity.TOP or Gravity.START
         }
 
+        // 颜色取当前主题的**深色**表：遮罩与锁机全屏页保持同一个底色（见 ADR-0001）。
+        // 这里是原生 View，不能用 Compose 的 @Composable 取色，所以统一走纯 Kotlin 的 SeedPalettes。
+        val palette = SeedPalettes.darkOf(ThemePrefs.read(this).themeId)
         val view = TextView(this).apply {
-            setBackgroundColor(0xFF0E1210.toInt())
+            setBackgroundColor(palette.bg.toInt())
             text = getString(com.binbin.seedtime.R.string.lock_overlay_text)
             textSize = 16f
-            setTextColor(0xFFE8EDE9.toInt())
+            setTextColor(palette.textPrimary.toInt())
             gravity = Gravity.CENTER
         }
 

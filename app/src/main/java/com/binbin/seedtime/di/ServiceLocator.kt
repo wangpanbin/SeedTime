@@ -7,6 +7,7 @@ import com.binbin.seedtime.data.repo.DdayRepository
 import com.binbin.seedtime.data.repo.SessionRepository
 import com.binbin.seedtime.data.repo.SettingsRepository
 import com.binbin.seedtime.data.repo.SubjectRepository
+import com.binbin.seedtime.data.repo.UpdateRepository
 
 /**
  * 手写依赖容器（不引 Hilt/Koin，依赖最小化、构建风险最低）。
@@ -31,6 +32,9 @@ object ServiceLocator {
 
     @Volatile
     private var achievementRepository: AchievementRepository? = null
+
+    @Volatile
+    private var updateRepository: UpdateRepository? = null
 
     fun database(context: Context): SeedTimeDatabase =
         database ?: synchronized(this) {
@@ -66,5 +70,12 @@ object ServiceLocator {
         achievementRepository ?: synchronized(this) {
             achievementRepository ?: AchievementRepository(database(context).achievementDao())
                 .also { achievementRepository = it }
+        }
+
+    /** 检查更新：版本号在构造时读一次（进程随安装包更新而重启，无需热更） */
+    fun update(context: Context): UpdateRepository =
+        updateRepository ?: synchronized(this) {
+            updateRepository ?: UpdateRepository(UpdateRepository.currentVersionName(context))
+                .also { updateRepository = it }
         }
 }

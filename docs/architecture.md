@@ -7,11 +7,11 @@
 ```
 app/src/main/java/com/binbin/seedtime/
 ├── MainActivity.kt          唯一 Activity 入口（Compose 单 Activity）
-├── SeedTimeApp.kt           Application：通知渠道 + 提醒周期任务
+├── SeedTimeApp.kt           Application：通知渠道 + 提醒周期任务 + 更新检查注册
 ├── audio/WhiteNoisePlayer   白噪音播放（预制素材优先，程序合成兜底）
 ├── data/
 │   ├── db/                  Room 实体 / DAO / 哈希链 / 数据库单例
-│   ├── repo/                仓库层（科目、会话、D-Day、成就、设置）
+│   ├── repo/                仓库层（科目、会话、D-Day、成就、设置、检查更新）
 │   └── export/              JSON / CSV 导出、JSON 导入
 ├── di/ServiceLocator.kt     手写依赖容器（不引 Hilt/Koin）
 ├── domain/                  纯 Kotlin 逻辑，零 Android 依赖 → 可 JVM 单测
@@ -20,6 +20,7 @@ app/src/main/java/com/binbin/seedtime/
 │   ├── lock/                白名单判定、紧急退出配额、违规后果
 │   ├── remind/              四类提醒决策
 │   ├── achieve/             成就规则
+│   ├── update/              版本号比较 + GitHub Release JSON 解析（纯 Kotlin）
 │   └── quote/               锁机励志语库
 ├── service/
 │   ├── FocusTimerService    前台服务，计时状态唯一事实源
@@ -27,6 +28,7 @@ app/src/main/java/com/binbin/seedtime/
 │   ├── LockAdminReceiver    设备管理员（极限档防卸载）
 │   ├── BootReceiver         重启后恢复锁机会话
 │   ├── reminder/            WorkManager 周期提醒
+│   ├── update/              WorkManager 每日检查更新（仅开关打开时存在）
 │   └── achievement/         成就同步与解锁通知
 ├── ui/                      Compose 界面（只读状态，不写业务）
 └── util/                    PBKDF2 / PIN 哈希
@@ -100,7 +102,7 @@ ReminderWorker（30 分钟周期）        StatsAggregator → 账本页 / 成�
 $env:JAVA_HOME='D:\develop\Java\jdk-25'; .\gradlew.bat testDebugUnitTest --no-daemon --console=plain
 ```
 
-当前 73 个 JVM 用例，覆盖：
+当前 99 个 JVM 用例，覆盖：
 
 | 目标 | 文件 |
 |---|---|
@@ -113,6 +115,8 @@ $env:JAVA_HOME='D:\develop\Java\jdk-25'; .\gradlew.bat testDebugUnitTest --no-da
 | 提醒决策、静音时段 | `domain/remind/ReminderRulesTest` |
 | 成就进度与解锁 | `domain/achieve/AchievementRulesTest` |
 | 白名单判定、退出配额、违规后果 | `domain/lock/LockPolicyTest` |
+| 版本号比较（数值序、`v` 前缀、预发布、非法串） | `domain/update/VersionRulesTest` |
+| GitHub Release JSON 解析（含缺字段/坏 JSON） | `domain/update/ReleasePayloadTest` |
 
 AES-GCM 加密导出未进 JVM 单测（`javax.crypto` 在单测里是 android.jar 的空壳），由真机验收脚本覆盖。
 
@@ -133,9 +137,35 @@ SeedTimeNavHost（Scaffold + 底部导航）
 - `Scaffold` 只把**底部**内边距传给页面；顶部由各页面的 `statusBarsPadding()` 负责，
   两边都加会出现双重留白（E2E 时实际看到过，已修）。
 - 导出 / 导入走 SAF（`CreateDocument` / `OpenDocument`）+ `contentResolver`，不申请存储权限。
+- 设置页末尾是「版本」区块：一行检查更新（副标题承载状态：未检查 / 检查中 / 已是最新 / 发现新版本 / 失败）、一个「每天自动检查」开关；页脚只留一句新口径文案 + 版本号。
 
 ## 9. 已知取舍
 
 - **通知栏**：不遮挡、不隐藏他人通知（Plan 阶段用户主动决定不做）。
 - **防强制结束**：消费级 Android 无 API，做不到；`BootReceiver` 只在重启/换包后恢复。
 - **白噪音**：预制素材优先——res/raw 下三条 mp3（雨声 / 图书馆 / 空灵，合计约 490KB），素材在制作阶段做过首尾等功率交叉淡化，循环点无缝；素材缺失或解码失败时回退程序合成。素材由 `tools/generate_ambience.py` 离线生成 + ffmpeg 处理，可重跑。
+
+## 10. 检查更新（唯一的网络边界）
+
+```
+设置页点「检查更新」                          WorkManager（每天一次，默认关）
+        │                                              │
+        └──────────────► data/repo/UpdateRepository.check() ◄───┘
+                                    │
+                     GET https://api.github.com/repos/wangpanbin/SeedTime/releases/latest
+                                    │  8s 连接/读取超时；带 User-Agent + Accept
+                                    ▼
+                     domain/update/ReleaseParser.parse(json)
+                                    │
+                     domain/update/VersionRules.compare(最新, 本地 versionName)
+                                    │
+              ┌─────────────────────┼──────────────────────┐
+          UpToDate              Available                 Failed
+        （只改副标题）      （弹窗 + 去下载）      （弹窗 + 打开 Releases 页）
+```
+
+- **分层与其它功能完全一致**：解析与比较在 `domain/`（纯 Kotlin，JVM 可测），HTTP 在 `data/repo/`（`HttpURLConnection`，不引 OkHttp），界面在 `ui/settings/`，周期任务在 `service/update/`。
+- **只读不写**：仓库层不缓存远端数据，只回一个 `UpdateResult`；「上次检查时间」写 DataStore（`update_auto_check` / `last_update_check_at`）。
+- **不自己安装**：`Available` 只把 `browser_download_url` 交给系统浏览器，因此不需要 `REQUEST_INSTALL_PACKAGES` 与 FileProvider。
+- **失败不重试**：Worker 永远返回 `success`，网络异常一律收敛为「检查失败」；否则 WorkManager 的重试退避会在断网时反复唤醒。
+- 版本号比较规则必须与构建脚本一致：`domain/update/VersionRules.code` 与 `app/build.gradle.kts` 的 `major*10000+minor*100+patch` 同源（`VersionRulesTest` 锁定）。

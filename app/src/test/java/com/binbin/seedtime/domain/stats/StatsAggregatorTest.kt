@@ -33,6 +33,52 @@ class StatsAggregatorTest {
         subjectId: Long? = 1L
     ) = FocusRecord(id, subjectId, startedAt, millis, status)
 
+    /**
+     * 断言某个时刻的本地墙钟正好是指定日期的零点。
+     * 用 Calendar 字段逐项比对，而不是只比毫秒差，
+     * 这样「差一小时但毫秒数恰好对」的错误也能被抓住。
+     */
+    private fun assertLocalMidnight(millis: Long, zone: TimeZone, year: Int, month: Int, day: Int) {
+        val cal = Calendar.getInstance(zone)
+        cal.timeInMillis = millis
+        assertEquals(year, cal.get(Calendar.YEAR))
+        assertEquals(month - 1, cal.get(Calendar.MONTH))
+        assertEquals(day, cal.get(Calendar.DAY_OF_MONTH))
+        assertEquals(0, cal.get(Calendar.HOUR_OF_DAY))
+        assertEquals(0, cal.get(Calendar.MINUTE))
+        assertEquals(0, cal.get(Calendar.SECOND))
+        assertEquals(0, cal.get(Calendar.MILLISECOND))
+    }
+
+    /** 断言某个时刻的本地墙钟是周一零点 */
+    private fun assertLocalMondayMidnight(millis: Long, zone: TimeZone) {
+        val cal = Calendar.getInstance(zone)
+        cal.timeInMillis = millis
+        assertEquals(Calendar.MONDAY, cal.get(Calendar.DAY_OF_WEEK))
+        assertEquals(0, cal.get(Calendar.HOUR_OF_DAY))
+        assertEquals(0, cal.get(Calendar.MINUTE))
+        assertEquals(0, cal.get(Calendar.SECOND))
+        assertEquals(0, cal.get(Calendar.MILLISECOND))
+    }
+
+    /**
+     * 测试独立算子：用 Calendar 逐日推进，用 (年, 年内第几天) 字段判断是否跨过一天，
+     * 统计两个本地零点之间跨了几个自然日。
+     * 不依赖被测实现，也不依赖毫秒差，所以能独立当断言基准。
+     */
+    private fun countCivilDays(from: Long, to: Long, zone: TimeZone): Int {
+        val target = Calendar.getInstance(zone).apply { timeInMillis = to }
+        val cursor = Calendar.getInstance(zone).apply { timeInMillis = from }
+        var days = 0
+        while (cursor.get(Calendar.YEAR) != target.get(Calendar.YEAR) ||
+            cursor.get(Calendar.DAY_OF_YEAR) != target.get(Calendar.DAY_OF_YEAR)
+        ) {
+            cursor.add(Calendar.DAY_OF_MONTH, 1)
+            days++
+        }
+        return days
+    }
+
     @Test
     fun `总时长只算已完成`() {
         val records = listOf(
@@ -159,6 +205,132 @@ class StatsAggregatorTest {
             record(3, at(2026, 11, 1, 9, zone = newYork), 30 * 60_000L)
         )
         assertEquals(3, StatsAggregator.streakDays(records, 25, today, newYork))
+    }
+
+    @Test
+    fun `跨夏令时的周起止都落在当地周一零点`() {
+        val newYork = TimeZone.getTimeZone("America/New_York")
+        // 2026-03-08 是美东夏令时开始日（当天 23 小时），所在周是 03-02 ~ 03-09
+        val (springStart, springEnd) = StatsAggregator.weekRange(at(2026, 3, 8, 12, zone = newYork), newYork)
+        assertLocalMondayMidnight(springStart, newYork)
+        assertLocalMidnight(springStart, newYork, 2026, 3, 2)
+        assertLocalMondayMidnight(springEnd, newYork)
+        assertLocalMidnight(springEnd, newYork, 2026, 3, 9)
+        // 这一周实际只有 167 小时，固定 24h 算术会算成 168 小时
+        assertEquals(167 * 60 * 60 * 1000L, springEnd - springStart)
+
+        // 2026-11-01 是美东夏令时结束日（当天 25 小时），所在周是 10-26 ~ 11-02
+        val (fallStart, fallEnd) = StatsAggregator.weekRange(at(2026, 11, 1, 12, zone = newYork), newYork)
+        assertLocalMondayMidnight(fallStart, newYork)
+        assertLocalMidnight(fallStart, newYork, 2026, 10, 26)
+        assertLocalMondayMidnight(fallEnd, newYork)
+        assertLocalMidnight(fallEnd, newYork, 2026, 11, 2)
+        // 这一周实际有 169 小时，固定 24h 算术会算成 168 小时
+        assertEquals(169 * 60 * 60 * 1000L, fallEnd - fallStart)
+    }
+
+    @Test
+    fun `跨夏令时的日终点是次日本地零点`() {
+        val newYork = TimeZone.getTimeZone("America/New_York")
+        // 2026-03-08 夏令时开始，当天只有 23 小时
+        val (springStart, springEnd) = StatsAggregator.dayRange(at(2026, 3, 8, 12, zone = newYork), newYork)
+        assertLocalMidnight(springStart, newYork, 2026, 3, 8)
+        assertLocalMidnight(springEnd, newYork, 2026, 3, 9)
+        assertEquals(23 * 60 * 60 * 1000L, springEnd - springStart)
+
+        // 2026-11-01 夏令时结束，当天有 25 小时
+        val (fallStart, fallEnd) = StatsAggregator.dayRange(at(2026, 11, 1, 12, zone = newYork), newYork)
+        assertLocalMidnight(fallStart, newYork, 2026, 11, 1)
+        assertLocalMidnight(fallEnd, newYork, 2026, 11, 2)
+        assertEquals(25 * 60 * 60 * 1000L, fallEnd - fallStart)
+    }
+
+    @Test
+    fun `午夜切换时区的周起点也落在当地周一零点`() {
+        // 2026-11-01 古巴夏令时结束发生在午夜零点，
+        // 这一周的周一零点用固定 24h 减法会被算成 01:00
+        val havana = TimeZone.getTimeZone("America/Havana")
+        val (weekStart, weekEnd) = StatsAggregator.weekRange(at(2026, 11, 1, 12, zone = havana), havana)
+        assertLocalMondayMidnight(weekStart, havana)
+        assertLocalMidnight(weekStart, havana, 2026, 10, 26)
+        assertLocalMondayMidnight(weekEnd, havana)
+        assertLocalMidnight(weekEnd, havana, 2026, 11, 2)
+    }
+
+    @Test
+    fun `跨春令时的自然日天数差按民用日期算`() {
+        val newYork = TimeZone.getTimeZone("America/New_York")
+        // 2026-03-08 是美东夏令时开始日：当天只有 23 小时
+        val mar7 = at(2026, 3, 7, 0, zone = newYork)
+        val mar8 = at(2026, 3, 8, 0, zone = newYork)
+        val mar9 = at(2026, 3, 9, 0, zone = newYork)
+        val mar10 = at(2026, 3, 10, 0, zone = newYork)
+
+        // 用 Calendar 字段确认这些时刻确实是预期的本地零点
+        assertLocalMidnight(mar7, newYork, 2026, 3, 7)
+        assertLocalMidnight(mar8, newYork, 2026, 3, 8)
+        assertLocalMidnight(mar9, newYork, 2026, 3, 9)
+        assertLocalMidnight(mar10, newYork, 2026, 3, 10)
+
+        // 跨 23 小时日只有 23 小时：固定 24h 算术会把「明天」算成「今天」
+        assertEquals(23 * 60 * 60 * 1000L, mar9 - mar8)
+        assertEquals(0L, (mar9 - mar8) / StatsAggregator.DAY_MILLIS)
+        assertEquals(1L, StatsAggregator.daysBetween(mar8, mar9, newYork))
+        assertEquals(-1L, StatsAggregator.daysBetween(mar9, mar8, newYork))
+        assertEquals(1L, StatsAggregator.daysBetween(mar7, mar8, newYork))
+        assertEquals(2L, StatsAggregator.daysBetween(mar8, mar10, newYork))
+        assertEquals(3L, StatsAggregator.daysBetween(mar7, mar10, newYork))
+
+        // 与用 Calendar 字段独立算出的自然日天数一致
+        assertEquals(
+            countCivilDays(mar8, mar9, newYork),
+            StatsAggregator.daysBetween(mar8, mar9, newYork).toInt()
+        )
+        assertEquals(
+            countCivilDays(mar7, mar10, newYork),
+            StatsAggregator.daysBetween(mar7, mar10, newYork).toInt()
+        )
+    }
+
+    @Test
+    fun `跨秋令时的自然日天数差按民用日期算`() {
+        val newYork = TimeZone.getTimeZone("America/New_York")
+        // 2026-11-01 是美东夏令时结束日：当天有 25 小时
+        val oct31 = at(2026, 10, 31, 0, zone = newYork)
+        val nov1 = at(2026, 11, 1, 0, zone = newYork)
+        val nov2 = at(2026, 11, 2, 0, zone = newYork)
+        val nov3 = at(2026, 11, 3, 0, zone = newYork)
+
+        assertLocalMidnight(oct31, newYork, 2026, 10, 31)
+        assertLocalMidnight(nov1, newYork, 2026, 11, 1)
+        assertLocalMidnight(nov2, newYork, 2026, 11, 2)
+        assertLocalMidnight(nov3, newYork, 2026, 11, 3)
+
+        assertEquals(25 * 60 * 60 * 1000L, nov2 - nov1)
+        assertEquals(1L, StatsAggregator.daysBetween(oct31, nov1, newYork))
+        assertEquals(1L, StatsAggregator.daysBetween(nov1, nov2, newYork))
+        assertEquals(-1L, StatsAggregator.daysBetween(nov2, nov1, newYork))
+        assertEquals(2L, StatsAggregator.daysBetween(nov1, nov3, newYork))
+        assertEquals(2L, StatsAggregator.daysBetween(oct31, nov2, newYork))
+        assertEquals(0L, StatsAggregator.daysBetween(nov1, nov1, newYork))
+
+        // 与用 Calendar 字段独立算出的自然日天数一致
+        assertEquals(
+            countCivilDays(oct31, nov3, newYork),
+            StatsAggregator.daysBetween(oct31, nov3, newYork).toInt()
+        )
+    }
+
+    @Test
+    fun `回拨日的剩余时间按自然日算而不是按满 24 小时算`() {
+        val newYork = TimeZone.getTimeZone("America/New_York")
+        // 2026-11-01 当天有 25 小时，上午九点到次日零点只隔 15 小时，
+        // 但已经跨了一个自然日，固定 24h 算术会算成 0 天
+        val nov1Morning = at(2026, 11, 1, 9, zone = newYork)
+        val nov2 = at(2026, 11, 2, 0, zone = newYork)
+        assertEquals(15 * 60 * 60 * 1000L, nov2 - nov1Morning)
+        assertEquals(0L, (nov2 - nov1Morning) / StatsAggregator.DAY_MILLIS)
+        assertEquals(1L, StatsAggregator.daysBetween(nov1Morning, nov2, newYork))
     }
 
     @Test

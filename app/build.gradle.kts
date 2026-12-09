@@ -14,8 +14,44 @@ val localProperties = Properties().apply {
     }
 }
 
+// 凭据读取优先级：环境变量 → -P 属性 → local.properties。
+// CI 用环境变量传（SEEDTIME_RELEASE_*），这样口令不会出现在进程参数与构建日志里。
+val envSigningProps: Map<String, String?> = mapOf(
+    "seedtime.release.storeFile" to System.getenv("SEEDTIME_RELEASE_STORE_FILE"),
+    "seedtime.release.storePassword" to System.getenv("SEEDTIME_RELEASE_STORE_PASSWORD"),
+    "seedtime.release.keyAlias" to System.getenv("SEEDTIME_RELEASE_KEY_ALIAS"),
+    "seedtime.release.keyPassword" to System.getenv("SEEDTIME_RELEASE_KEY_PASSWORD")
+)
+
 val localSigningProp: (String) -> String? = { key ->
-    localProperties.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
+    (envSigningProps[key] ?: providers.gradleProperty(key).orNull ?: localProperties.getProperty(key))
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+}
+
+// ---- 版本号：单一事实源 ----
+// 优先级：-Pseedtime.versionName → 环境变量 SEEDTIME_VERSION_NAME → 默认 1.0.0。
+// CI 从 git tag（vX.Y.Z）传入，本地构建不传就用默认值，行为与旧版一致。
+val resolvedVersionName = (
+    providers.gradleProperty("seedtime.versionName").orNull
+        ?: System.getenv("SEEDTIME_VERSION_NAME")
+        ?: "1.0.0"
+    ).removePrefix("v")
+
+// 严格三段式，允许 -suffix 预发布（预发布仅用于本地验证，不建正式 Release）
+val versionPattern = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$""")
+val versionMatch = versionPattern.matchEntire(resolvedVersionName)
+    ?: error("版本号必须是 X.Y.Z（可带 -suffix）：实际为 \"$resolvedVersionName\"")
+val versionMajor = versionMatch.groupValues[1].toInt()
+val versionMinor = versionMatch.groupValues[2].toInt()
+val versionPatch = versionMatch.groupValues[3].toInt()
+
+// versionCode 由 versionName 反算：major*10000 + minor*100 + patch。
+// 这样 tag 一改，versionCode 必然单调递增，不会发出「装不上」的包。
+val resolvedVersionCode = providers.gradleProperty("seedtime.versionCode").orNull?.toInt()
+    ?: (versionMajor * 10000 + versionMinor * 100 + versionPatch)
+require(resolvedVersionCode in 1..2_100_000_000) {
+    "versionCode 越界（Android 上限 2100000000）：$resolvedVersionCode"
 }
 
 val releaseStoreFilePath = localSigningProp("seedtime.release.storeFile")
@@ -38,8 +74,8 @@ android {
         applicationId = "com.binbin.seedtime"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

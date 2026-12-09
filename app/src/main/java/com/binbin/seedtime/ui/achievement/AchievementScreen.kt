@@ -36,10 +36,10 @@ import com.binbin.seedtime.domain.achieve.AchievementRule
 import com.binbin.seedtime.domain.achieve.AchievementRules
 import com.binbin.seedtime.service.achievement.AchievementSync
 import com.binbin.seedtime.ui.components.PageHeader
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightOutline
-import com.binbin.seedtime.ui.theme.NightSurfaceHigh
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.Outline
+import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -68,18 +68,18 @@ fun AchievementScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
         PageHeader(title = stringResource(R.string.achievement_title), onBack = onBack)
-        HorizontalDivider(color = NightOutline)
+        HorizontalDivider(color = Outline)
 
         LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
             items(items = AchievementRules.ALL, key = { it.code }) { rule ->
                 val row = byCode[rule.code]
                 AchievementRow(rule = rule, row = row)
-                HorizontalDivider(color = NightOutline)
+                HorizontalDivider(color = Outline)
             }
         }
     }
@@ -100,7 +100,7 @@ private fun AchievementRow(rule: AchievementRule, row: AchievementEntity?) {
             Text(
                 text = rule.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (unlocked) GrowthGreen else TextPrimary
+                color = if (unlocked) Accent else TextPrimary
             )
             Text(
                 text = if (unlocked) {
@@ -109,7 +109,7 @@ private fun AchievementRow(rule: AchievementRule, row: AchievementEntity?) {
                     stringResource(R.string.achievement_progress, progress, rule.target)
                 },
                 style = MaterialTheme.typography.labelLarge,
-                color = if (unlocked) GrowthGreen else TextTertiary
+                color = if (unlocked) Accent else TextTertiary
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -123,7 +123,7 @@ private fun AchievementRow(rule: AchievementRule, row: AchievementEntity?) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
-                .background(NightSurfaceHigh, RoundedCornerShape(3.dp))
+                .background(SurfaceHigh, RoundedCornerShape(3.dp))
         ) {
             if (ratio > 0f) {
                 Box(
@@ -131,7 +131,7 @@ private fun AchievementRow(rule: AchievementRule, row: AchievementEntity?) {
                         .fillMaxWidth(ratio.coerceIn(0f, 1f))
                         .height(6.dp)
                         .background(
-                            if (unlocked) GrowthGreen else TextTertiary,
+                            if (unlocked) Accent else TextTertiary,
                             RoundedCornerShape(3.dp)
                         )
                 )

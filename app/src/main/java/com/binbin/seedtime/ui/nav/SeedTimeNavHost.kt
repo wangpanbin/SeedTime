@@ -27,10 +27,10 @@ import com.binbin.seedtime.ui.lockconfig.LockConfigScreen
 import com.binbin.seedtime.ui.settings.SettingsScreen
 import com.binbin.seedtime.ui.stats.StatsScreen
 import com.binbin.seedtime.ui.subject.SubjectManageScreen
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.GrowthGreenBright
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightSurface
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.AccentBright
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextTertiary
 import com.binbin.seedtime.ui.whitelist.WhitelistPickerScreen
 
@@ -59,7 +59,7 @@ fun SeedTimeNavHost(navController: NavHostController = rememberNavController()) 
     val currentRoute = backStackEntry?.destination?.route
 
     Scaffold(
-        containerColor = NightBg,
+        containerColor = Bg,
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
             if (currentRoute in TOP_LEVELS.map { it.route }) {
@@ -116,7 +116,7 @@ fun SeedTimeNavHost(navController: NavHostController = rememberNavController()) 
 
 @Composable
 private fun BottomBar(currentRoute: String?, navController: NavHostController) {
-    NavigationBar(containerColor = NightSurface) {
+    NavigationBar(containerColor = Surface) {
         TOP_LEVELS.forEach { item ->
             val selected = currentRoute == item.route
             NavigationBarItem(
@@ -139,9 +139,9 @@ private fun BottomBar(currentRoute: String?, navController: NavHostController) {
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = GrowthGreen,
+                    selectedIconColor = Accent,
                     indicatorColor = Color.Transparent,
-                    selectedTextColor = GrowthGreenBright,
+                    selectedTextColor = AccentBright,
                     unselectedIconColor = TextTertiary,
                     unselectedTextColor = TextTertiary
                 )

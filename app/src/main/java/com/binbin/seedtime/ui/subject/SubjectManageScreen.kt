@@ -49,9 +49,9 @@ import com.binbin.seedtime.data.db.SubjectEntity
 import com.binbin.seedtime.data.repo.SubjectRepository
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.ui.theme.DangerRed
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightOutline
-import com.binbin.seedtime.ui.theme.NightSurface
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.Outline
+import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -97,7 +97,7 @@ fun SubjectManageScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -105,7 +105,7 @@ fun SubjectManageScreen(onBack: () -> Unit) {
             title = stringResource(R.string.subject_manage),
             onBack = onBack
         )
-        HorizontalDivider(color = NightOutline)
+        HorizontalDivider(color = Outline)
 
         if (subjects.isEmpty()) {
             Box(
@@ -127,7 +127,7 @@ fun SubjectManageScreen(onBack: () -> Unit) {
                         subject = subject,
                         onDelete = { deleteTarget = subject }
                     )
-                    HorizontalDivider(color = NightOutline)
+                    HorizontalDivider(color = Outline)
                 }
             }
         }
@@ -146,7 +146,7 @@ fun SubjectManageScreen(onBack: () -> Unit) {
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = NightSurface,
+            containerColor = Surface,
             title = {
                 Text(
                     text = stringResource(R.string.subject_delete_confirm, target.name),
@@ -196,7 +196,7 @@ private fun AddSubjectDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NightSurface,
+        containerColor = Surface,
         title = {
             Text(
                 text = stringResource(R.string.subject_add),
@@ -264,7 +264,7 @@ private fun SubjectRow(
         Box(
             modifier = Modifier
                 .size(18.dp)
-                .background(parseHexColor(subject.colorHex), CircleShape)
+                .background(parseHexColor(subject.colorHex, Outline), CircleShape)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Text(
@@ -307,10 +307,10 @@ private fun ColorSwatch(
     Box(
         modifier = Modifier
             .size(32.dp)
-            .background(parseHexColor(hex), CircleShape)
+            .background(parseHexColor(hex, Outline), CircleShape)
             .border(
                 width = if (selected) 3.dp else 1.dp,
-                color = if (selected) TextPrimary else NightOutline,
+                color = if (selected) TextPrimary else Outline,
                 shape = CircleShape
             )
             .clickable(onClick = onClick)
@@ -358,15 +358,16 @@ private val PRESET_COLORS: List<String> =
     (SubjectRepository.BUILT_INS.map { it.second } + listOf("#E5645C", "#9AA79F")).distinct()
 
 /**
- * 解析 #RRGGBB / #AARRGGBB 颜色串；解析失败时退回描边色，避免整行崩掉。
+ * 解析 #RRGGBB / #AARRGGBB 颜色串；解析失败时退回调用方给的 fallback（通常是描边色），
+ * 避免整行崩掉。fallback 由调用方传，是因为它是主题色，只能在组合期取。
  */
-private fun parseHexColor(hex: String): Color {
+private fun parseHexColor(hex: String, fallback: Color): Color {
     val cleaned: String = hex.removePrefix("#")
     val value: Long? = cleaned.toLongOrNull(16)
-    if (value == null) return NightOutline
+    if (value == null) return fallback
     return when (cleaned.length) {
         6 -> Color(value or 0xFF000000L)
         8 -> Color(value)
-        else -> NightOutline
+        else -> fallback
     }
 }
