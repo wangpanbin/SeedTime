@@ -105,7 +105,7 @@ app/src/main/java/com/binbin/seedtime/
 
 - 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，119 个用例 / 14 个测试类，均在 `app/src/test/`；其中 `ui/theme/ThemePaletteTest` 是纯 JVM 的 WCAG 对比度护栏（含图表色板的 3:1 图形口径与色相间距），`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值的向后兼容护栏，`domain/update/VersionRulesTest`、`domain/update/ReleasePayloadTest` 是版本比较与 GitHub JSON 解析的护栏，都不依赖 Android 运行时）
 - 仪器测试：`.\gradlew.bat connectedDebugAndroidTest`（`app/src/androidTest/` 目前只有默认模板用例，没有 Compose UI 测试）
-- Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 45 条、无提示，均非阻塞项：资源未使用 24、依赖可升级 13（GradleDependency 11 + AGP 版本 + 新版可用各 1）、UseKtx 2、InlinedApi 2、OldTargetApi / RedundantLabel / UnusedAttribute / ObsoleteLintCustomCheck 各 1；`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
+- Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 50 条 + 2 hints，均非阻塞项：主要是资源未使用、依赖可升级（GradleDependency）与 `UseKtx` / `InlinedApi` / `OldTargetApi` 这类；v2 新增的 `MissingPermission`（定时锁机通知）与 `LocalContextGetResourceValueCall`（事件回调里取字符串）已用带注释的 `@SuppressLint` 逐点说明，没有全局关规则。`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
 - **`domain/` 层必须保持零 Android 依赖**（当前已成立），这样计时、聚合、判定逻辑都能用 JVM 单测覆盖；新增业务规则先补 JVM 单测
 - 改完跑一遍 `assembleDebug` + `testDebugUnitTest` + `lintDebug` 再交付
 
@@ -143,6 +143,7 @@ app/src/main/java/com/binbin/seedtime/
   1. `testOptions.unitTests.isIncludeAndroidResources = true`（解决 debug 变体）
   2. `androidComponents { beforeVariants { variant -> (variant as com.android.build.api.variant.HasUnitTestBuilder).enableUnitTest = true } }`（解决 release 变体）
      —— 注意必须转成 `HasUnitTestBuilder`，直接写 `variant.enableUnitTest` 或转 `ApplicationVariantBuilder` 都编译不过
+- **schema 2 的迁移语句必须与 Room 导出的 schema 逐字一致**：`app/schemas/com.binbin.seedtime.data.db.SeedTimeDatabase/2.json` 里的 `createSql` 就是迁移里 `CREATE TABLE` 的模板（列顺序、NOT NULL、默认值、索引名）。改错任何一个字，Room 会在打开数据库时因版本校验失败而崩，真机一装新版本就能看到
 - **构建报错可能对不上你眼前的源码**：若报错指向的 import 明明就在文件里，先怀疑编译器读到的不是当前磁盘内容（例如文件正被外部程序改写、Kotlin 守护进程持有旧快照）。此时 `gradlew.bat --stop`、结束残留的 `kotlin-compiler-embeddable` 进程，再执行 `compileDebugKotlin --rerun-tasks` 强制全量重编确认——不要据此断言代码有错而急着改源码
 - **数据库升级只走迁移计划**：`data/db/MigrationPlan.kt` 是「版本区间 → 迁移步骤」的唯一事实源，`SeedTimeDatabase` 只按它注册真实迁移，**构建路径里没有任何破坏性回退分支**（Room 的 `fallbackToDestructiveMigration` 一族一律不许出现）。缺一级迁移时数据库会明确打不开——这是刻意的：报错能修，静默清空用户账本修不回来。`MigrationPlanTest` 盯的就是这条线
 - 根目录 `build-log-*.txt` 是历史构建日志，已从工作区删除（`.gitignore` 仍保留该规则）；**不要**拿旧日志判断当前构建状态

@@ -15,19 +15,23 @@ app/src/main/java/com/binbin/seedtime/
 │   └── export/              JSON / CSV 导出、JSON 导入
 ├── di/ServiceLocator.kt     手写依赖容器（不引 Hilt/Koin）
 ├── domain/                  纯 Kotlin 逻辑，零 Android 依赖 → 可 JVM 单测
-│   ├── timer/               番茄状态机 + 时钟风控
-│   ├── stats/               账本聚合（日/周/月、科目占比、连击）
-│   ├── lock/                白名单判定、紧急退出配额、违规后果
-│   ├── remind/              四类提醒决策
+│   ├── timer/               番茄状态机（含暂停态）+ 时钟风控
+│   ├── stats/               账本聚合（日/周/月、科目占比、连击、24 小时时段分布）
+│   ├── task/                任务状态流转、子任务向上传播、收集箱转任务、重复任务展开
+│   ├── review/              每周回顾汇总与 Markdown 报告渲染
+│   ├── goal/                日 / 周 / 月时长目标的达标与差额
+│   ├── lock/                白名单判定、紧急退出配额、锁机前置条件、定时锁机窗口
+│   ├── remind/              五类提醒决策
 │   ├── achieve/             成就规则
 │   ├── update/              版本号比较 + GitHub Release JSON 解析（纯 Kotlin）
 │   └── quote/               锁机励志语库
 ├── service/
-│   ├── FocusTimerService    前台服务，计时状态唯一事实源
+│   ├── FocusTimerService    前台服务，计时状态唯一事实源（含暂停 / 恢复）
 │   ├── LockAccessibility…   无障碍拦截执行者
 │   ├── LockAdminReceiver    设备管理员（极限档防卸载）
 │   ├── BootReceiver         重启后恢复锁机会话
-│   ├── reminder/            WorkManager 周期提醒
+│   ├── lock/                定时锁机周期检查（ScheduledLockWorker）
+│   ├── reminder/            WorkManager 周期提醒（含每周回顾提醒）
 │   ├── update/              WorkManager 每日检查更新（仅开关打开时存在）
 │   └── achievement/         成就同步与解锁通知
 ├── ui/                      Compose 界面（只读状态，不写业务）
@@ -102,21 +106,28 @@ ReminderWorker（30 分钟周期）        StatsAggregator → 账本页 / 成�
 $env:JAVA_HOME='D:\develop\Java\jdk-25'; .\gradlew.bat testDebugUnitTest --no-daemon --console=plain
 ```
 
-当前 99 个 JVM 用例，覆盖：
+当前 190 个 JVM 用例，覆盖：
 
 | 目标 | 文件 |
 |---|---|
 | PBKDF2-HMAC-SHA256 标准向量、PIN 哈希 | `util/Pbkdf2Test` |
-| 番茄状态机（含长休轮次） | `domain/timer/TimerEngineTest` |
+| 番茄状态机（含长休轮次、暂停 / 恢复） | `domain/timer/TimerEngineTest` |
 | 时钟风控与重启恢复 | `domain/timer/ClockGuardTest` |
-| 账本聚合、日切、连击、跨夏令时 | `domain/stats/StatsAggregatorTest` |
-| 哈希链正常 / 篡改 / 断链 | `data/db/HashChainTest` |
-| 导出 JSON / CSV 往返（需真实 `org.json`） | `data/export/DataExporterTest` |
+| 账本聚合、日切、连击、跨夏令时、24 小时时段分布 | `domain/stats/StatsAggregatorTest`、`HourlyDistributionTest` |
+| 哈希链正常 / 篡改 / 断链 / 补录的插入序语义 | `data/db/HashChainTest`、`BackfillChainTest` |
+| 显式迁移计划护栏（缺一级就红） | `data/db/MigrationPlanTest` |
+| 导出 JSON / CSV 往返（含 v1 与 v2 兼容） | `data/export/DataExporterTest` |
+| 任务状态流转、子任务向上传播、项目进度、归属校验 | `domain/task/TaskRulesTest` |
+| 重复任务展开（注入今天、跨月、跨时区） | `domain/task/RepeatExpanderTest` |
+| 收集箱转任务的原子性 | `domain/task/InboxConversionTest` |
+| 每周回顾汇总与报告数字 | `domain/review/WeeklyReviewRulesTest` |
+| 时长目标达标与差额 | `domain/goal/GoalRulesTest` |
+| 锁机前置条件（PIN + 配额下限 1）、定时锁机窗口 | `domain/lock/LockPrerequisitesTest`、`ScheduledLockWindowTest` |
 | 提醒决策、静音时段 | `domain/remind/ReminderRulesTest` |
 | 成就进度与解锁 | `domain/achieve/AchievementRulesTest` |
 | 白名单判定、退出配额、违规后果 | `domain/lock/LockPolicyTest` |
-| 版本号比较（数值序、`v` 前缀、预发布、非法串） | `domain/update/VersionRulesTest` |
-| GitHub Release JSON 解析（含缺字段/坏 JSON） | `domain/update/ReleasePayloadTest` |
+| 主题与图表色板的对比度 | `ui/theme/ThemePaletteTest` |
+| 版本号比较、GitHub Release JSON 解析 | `domain/update/VersionRulesTest`、`ReleasePayloadTest` |
 
 AES-GCM 加密导出未进 JVM 单测（`javax.crypto` 在单测里是 android.jar 的空壳），由真机验收脚本覆盖。
 
@@ -127,17 +138,43 @@ AES-GCM 加密导出未进 JVM 单测（`javax.crypto` 在单测里是 android.j
 
 ```
 SeedTimeNavHost（Scaffold + 底部导航）
-├─ 首页 HomeScreen ──► 科目 / 目标 / 锁机配置
-├─ 账本 StatsScreen（日/周/月 + 链完整性）
+├─ 首页 HomeScreen ──► 科目 / 目标 / 锁机配置          （一个字没改，一键专注原样保留）
+├─ 账本 StatsScreen（日/周/月 + 科目环 + 时段分布 + 目标 + 补录 + 最近记录 + 链完整性）
+├─ 任务 TasksScreen ──► 收集箱 / 项目 / 每周回顾
 ├─ 成就 AchievementScreen
-└─ 设置 SettingsScreen ──► 锁机配置 / 白名单 / 权限引导
+└─ 设置 SettingsScreen ──► 锁机配置（含定时锁机）/ 白名单（可搜索）/ 权限引导
 ```
 
+- 任务页是 v2 新增的第五个页签；收集箱、项目、每周回顾是它的**二级页**，
+  底部栏不会随功能堆叠越变越长（ADR-0002 的界面纪律）。
 - 页面不知道 `NavController` 的存在，接线全部在 `ui/nav/SeedTimeNavHost.kt`。
 - `Scaffold` 只把**底部**内边距传给页面；顶部由各页面的 `statusBarsPadding()` 负责，
   两边都加会出现双重留白（E2E 时实际看到过，已修）。
-- 导出 / 导入走 SAF（`CreateDocument` / `OpenDocument`）+ `contentResolver`，不申请存储权限。
+- 导出 / 导入 / 回顾报告都走 SAF（`CreateDocument` / `OpenDocument`）+ `contentResolver`，不申请存储权限。
 - 设置页末尾是「版本」区块：一行检查更新（副标题承载状态：未检查 / 检查中 / 已是最新 / 发现新版本 / 失败）、一个「每天自动检查」开关；页脚只留一句新口径文案 + 版本号。
+
+## 7b. v2 新增的运行时机制
+
+**暂停。** 计时状态机从三态变四态：`IDLE → FOCUSING ↔ PAUSED → BREAKING → IDLE`。
+暂停时冻结剩余时间与已用时间；恢复时把单调时钟锚点后移暂停的毫秒量，
+因此暂停时长不会进入账本，锁机也不解除（暂停不等于放弃，不触发违规）。
+本次专注结束会把 `pauseCount` 一并落库，首页休息态与账本记录都会显示。
+
+**补录。** `SessionRepository.recordBackfill` 以插入顺序把记录接到链尾，
+业务时间（`startedAt`）可以落在过去，`source = BACKFILL`。链保证插入序而非时间序，
+详见 `docs/data-format.md`。
+
+**定时锁机。** `ScheduledLockWorker` 每 15 分钟检查一次当前是否落在每日窗口内
+（`domain/lock/ScheduledLockWindow`，支持跨零点），落在窗口内就复用既有锁机流程：
+写 `LockRuntime` + 推白名单给无障碍服务 + 常驻通知 + 尽力拉起 `LockActivity`。
+不申请精确闹钟权限，界面如实标注「最晚可能晚 15 分钟生效」。
+
+**重复任务。** 模板行（`isTemplate = true`，`repeatRule = DAILY`）由 `RepeatExpander`
+在应用启动与打开任务页时展开成当天实例；`(templateId, instanceDay)` 上有唯一索引，展开幂等。
+模板永远保持未完成，实例完成不回写模板。
+
+**迁移。** schema 从 1 升到 2，迁移语句全部登记在 `data/db/MigrationPlan.kt`，
+没有「缺迁移就重建」的兜底。`MigrationPlanTest` 断言每一级都登记了真实迁移。
 
 ## 9. 已知取舍
 
