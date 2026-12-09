@@ -134,6 +134,7 @@ app/src/main/java/com/binbin/seedtime/
 - **不得申请 SYSTEM_ALERT_WINDOW** —— 锁机覆盖层走无障碍服务的 `TYPE_ACCESSIBILITY_OVERLAY`
 - PIN 只存 PBKDF2 派生结果与随机盐，不存明文；比较用常数时间比较（`PinHasher.constantTimeEquals`）
 - 账本哈希链写入必须与记录落库同事务，否则链会断裂
+- **不得引入任何数据库破坏性回退** —— 升版必须在 `data/db/MigrationPlan.kt` 登记真实迁移（缺一级就报错），不许用「重建数据库并清空表」兜底
 - 导出文件若加密走 AES/GCM；密钥由用户口令派生，不硬编码
 
 ## 已知坑
@@ -143,7 +144,7 @@ app/src/main/java/com/binbin/seedtime/
   2. `androidComponents { beforeVariants { variant -> (variant as com.android.build.api.variant.HasUnitTestBuilder).enableUnitTest = true } }`（解决 release 变体）
      —— 注意必须转成 `HasUnitTestBuilder`，直接写 `variant.enableUnitTest` 或转 `ApplicationVariantBuilder` 都编译不过
 - **构建报错可能对不上你眼前的源码**：若报错指向的 import 明明就在文件里，先怀疑编译器读到的不是当前磁盘内容（例如文件正被外部程序改写、Kotlin 守护进程持有旧快照）。此时 `gradlew.bat --stop`、结束残留的 `kotlin-compiler-embeddable` 进程，再执行 `compileDebugKotlin --rerun-tasks` 强制全量重编确认——不要据此断言代码有错而急着改源码
-- **`fallbackToDestructiveMigration()` 已废弃**，Room 2.8.5 要求用带参数的重载
+- **数据库升级只走迁移计划**：`data/db/MigrationPlan.kt` 是「版本区间 → 迁移步骤」的唯一事实源，`SeedTimeDatabase` 只按它注册真实迁移，**构建路径里没有任何破坏性回退分支**（Room 的 `fallbackToDestructiveMigration` 一族一律不许出现）。缺一级迁移时数据库会明确打不开——这是刻意的：报错能修，静默清空用户账本修不回来。`MigrationPlanTest` 盯的就是这条线
 - 根目录 `build-log-*.txt` 是历史构建日志，已从工作区删除（`.gitignore` 仍保留该规则）；**不要**拿旧日志判断当前构建状态
 
 ## 协作约定
