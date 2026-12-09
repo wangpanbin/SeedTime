@@ -13,6 +13,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# CI runner 在境外：关掉阿里云镜像，直连 google()/mavenCentral()。
+# 镜像对境外 IP 的响应会让插件解析直接失败（KSP marker “not found”）。
+env:
+  SEEDTIME_NO_MIRROR: '1'
+
 permissions:
   contents: read
 
