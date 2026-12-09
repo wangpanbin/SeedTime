@@ -17,6 +17,7 @@ import com.binbin.seedtime.domain.achieve.AchievementInput
 import com.binbin.seedtime.domain.achieve.AchievementRule
 import com.binbin.seedtime.domain.stats.StatsAggregator
 import com.binbin.seedtime.service.NotificationChannels
+import com.binbin.seedtime.util.AchievementText
 
 /**
  * 成就同步（Plan V4）。
@@ -91,7 +92,12 @@ object AchievementSync {
             val notification = NotificationCompat.Builder(context, NotificationChannels.REMINDER)
                 .setSmallIcon(R.drawable.ic_stat_seed)
                 .setContentTitle(context.getString(R.string.achievement_unlocked))
-                .setContentText(context.getString(R.string.notification_achievement, rule.title))
+                .setContentText(
+                    context.getString(
+                        R.string.notification_achievement,
+                        context.getString(AchievementText.titleRes(rule.code))
+                    )
+                )
                 .setAutoCancel(true)
                 .setContentIntent(open)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)

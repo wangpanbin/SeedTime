@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,11 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
 import com.binbin.seedtime.R
 import com.binbin.seedtime.data.db.DdayEntity
 import com.binbin.seedtime.data.repo.DdayRepository
 import com.binbin.seedtime.di.ServiceLocator
+import com.binbin.seedtime.domain.dday.DdayKind
 import com.binbin.seedtime.ui.theme.DangerRed
 import com.binbin.seedtime.ui.theme.InfoBlue
 import com.binbin.seedtime.ui.theme.Bg
@@ -223,9 +226,9 @@ private fun DdayRow(
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = dday.kind,
+                    text = stringResource(kindLabelRes(DdayKind.from(dday.kind))),
                     style = MaterialTheme.typography.labelSmall,
-                    color = kindColor(dday.kind)
+                    color = kindColor(DdayKind.from(dday.kind))
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
@@ -257,12 +260,12 @@ private fun DdayRow(
 @Composable
 private fun AddDdayDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, Long, String) -> Unit
+    onConfirm: (String, Long, DdayKind) -> Unit
 ) {
     val context = LocalContext.current
     var title by remember { mutableStateOf("") }
-    var dateMillis by remember { mutableStateOf(startOfDay(System.currentTimeMillis())) }
-    var kind by remember { mutableStateOf(DdayRepository.KINDS.first()) }
+    var dateMillis by remember { mutableLongStateOf(startOfDay(System.currentTimeMillis())) }
+    var kind by remember { mutableStateOf(DdayKind.DEFAULT) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -318,13 +321,13 @@ private fun AddDdayDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row {
-                    DdayRepository.KINDS.forEach { item ->
+                    DdayKind.entries.forEach { item ->
                         FilterChip(
                             selected = kind == item,
                             onClick = { kind = item },
                             label = {
                                 Text(
-                                    text = item,
+                                    text = stringResource(kindLabelRes(item)),
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             },
@@ -382,17 +385,25 @@ private fun PageHeader(
 private data class DdayDraft(
     val title: String,
     val date: Long,
-    val kind: String
+    val kind: DdayKind
 )
+
+/** 类型标签的文案。领域层只给枚举，展示名在 strings.xml。 */
+@StringRes
+private fun kindLabelRes(kind: DdayKind): Int = when (kind) {
+    DdayKind.POSTGRAD -> R.string.dday_kind_postgrad
+    DdayKind.CET -> R.string.dday_kind_cet
+    DdayKind.FINAL -> R.string.dday_kind_final
+}
 
 /**
  * 类型标签的颜色。只用既有语义色，不新增色系。
  * 颜色现在跟着主题走，所以必须标 @Composable（只能在组合期取色）。
  */
 @Composable
-private fun kindColor(kind: String): Color = when (kind) {
-    DdayRepository.KIND_POSTGRAD -> WarnAmber
-    DdayRepository.KIND_CET -> InfoBlue
+private fun kindColor(kind: DdayKind): Color = when (kind) {
+    DdayKind.POSTGRAD -> WarnAmber
+    DdayKind.CET -> InfoBlue
     else -> TextSecondary
 }
 

@@ -47,3 +47,17 @@ val InfoBlue: Color @Composable @ReadOnlyComposable get() = LocalPalette.current
 
 /** 色表用 Long 存 0xAARRGGBB，这里统一转 Compose Color */
 internal fun Long.toColor(): Color = Color(this)
+
+// 图表色板预转一次，避免每次重组都 map 一份新列表。
+// 仍然只在组合期経由 [ChartColors] 暴露，保持「非组合期取不到色」的护栏。
+private val LightChartColors: List<Color> = ChartPalettes.LIGHT.map { it.toColor() }
+private val DarkChartColors: List<Color> = ChartPalettes.DARK.map { it.toColor() }
+
+/**
+ * 图表扇区色板（科目占比环用）。明暗各一套、与主题色相无关：
+ * 同一科目在 4 个主题下都是同一色，「颜色 → 科目」的记忆不会因为换主题而作废。
+ *
+ * 下标由 `domain/stats/SliceColors.kt` 算好；「未分类」不占色板，由调用方用中性灰。
+ */
+val ChartColors: List<Color> @Composable @ReadOnlyComposable
+    get() = if (LocalPalette.current.dark) DarkChartColors else LightChartColors

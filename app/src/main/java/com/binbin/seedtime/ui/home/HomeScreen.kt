@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,7 +86,7 @@ fun HomeScreen(
         .collectAsState(initial = emptyList())
     val ddays by ServiceLocator.ddays(context).ddays.collectAsState(initial = emptyList())
 
-    var selectedMinutes by remember { mutableStateOf(25) }
+    var selectedMinutes by remember { mutableIntStateOf(25) }
     var selectedSubjectId by remember { mutableStateOf<Long?>(null) }
 
     // 一键时长被改动后，当前选择若已失效则回到第一个

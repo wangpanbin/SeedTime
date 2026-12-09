@@ -11,12 +11,22 @@ enum class ReminderType(val key: String) {
     DDAY("dday")
 }
 
-/** 一条待发提醒 */
+/**
+ * 一条待发提醒。
+ *
+ * **领域层不持有任何界面文案**：只产「哪一类提醒 + 要填进模板的那个数」，
+ * 标题与正文由 `service/reminder/ReminderWorker.kt` 从 `strings.xml` 组装。
+ * 这样 `domain/` 保持零 Android 依赖（拿不到 `stringResource` 也不该拿到），
+ * 以后加语种也不用回来改规则。
+ */
 data class ReminderDecision(
     val type: ReminderType,
-    val title: String,
-    val body: String,
-    val fired: Boolean
+    /**
+     * 模板占位参数，按类型含义不同：
+     * [ReminderType.BREAK] 为连续专注分钟数，[ReminderType.REGRESSION] 为已断天数，
+     * [ReminderType.DDAY] 为剩余天数，[ReminderType.HABIT] 无参数（null）。
+     */
+    val value: Int? = null
 )
 
 /** 提醒规则所需的输入（纯数据，便于单测） */
@@ -87,24 +97,14 @@ object ReminderRules {
         if (!enabled) return null
         if (input.checkedInToday) return null
         if (!inHabitWindow(input.minuteOfDay, input.habitWindowStart, input.habitWindowEnd)) return null
-        return ReminderDecision(
-            type = ReminderType.HABIT,
-            title = "该学习了",
-            body = "这个时段你通常最专注，先开始一个番茄。",
-            fired = true
-        )
+        return ReminderDecision(ReminderType.HABIT)
     }
 
     /** 久坐 + 护眼提醒（20-20-20 法则） */
     fun breakReminder(input: ReminderInput, enabled: Boolean): ReminderDecision? {
         if (!enabled) return null
         if (input.continuousFocusMinutes < SEDENTARY_MINUTES) return null
-        return ReminderDecision(
-            type = ReminderType.BREAK,
-            title = "该休息一下了",
-            body = "连续专注 " + input.continuousFocusMinutes + " 分钟，看看远处 20 秒。",
-            fired = true
-        )
+        return ReminderDecision(ReminderType.BREAK, input.continuousFocusMinutes)
     }
 
     /** 遗忘回归提醒：连续两天没学，温和提醒 */
@@ -112,12 +112,7 @@ object ReminderRules {
         if (!enabled) return null
         val days = input.daysSinceLastSession ?: return null
         if (days < REGRESSION_DAYS) return null
-        return ReminderDecision(
-            type = ReminderType.REGRESSION,
-            title = "断了 " + days + " 天了",
-            body = "要续上吗？先从 25 分钟开始。",
-            fired = true
-        )
+        return ReminderDecision(ReminderType.REGRESSION, days)
     }
 
     /** D-Day 加强提醒 */
@@ -125,12 +120,7 @@ object ReminderRules {
         if (!enabled) return null
         val days = input.daysToDday ?: return null
         if (ddayIntensity(days) == 0) return null
-        return ReminderDecision(
-            type = ReminderType.DDAY,
-            title = "D-Day 还有 " + days + " 天",
-            body = "冲刺阶段，把专注时间留给最要紧的科目。",
-            fired = true
-        )
+        return ReminderDecision(ReminderType.DDAY, days)
     }
 
     /**

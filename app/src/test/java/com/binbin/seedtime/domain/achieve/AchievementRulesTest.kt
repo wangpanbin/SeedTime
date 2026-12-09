@@ -62,6 +62,7 @@ class AchievementRulesTest {
     fun `成就定义唯一且带目标值`() {
         val codes = AchievementRules.ALL.map { it.code }
         assertEquals(codes.size, codes.toSet().size)
-        assertTrue(AchievementRules.ALL.all { it.target > 0 && it.title.isNotBlank() && it.description.isNotBlank() })
+        // 领域层只持有 code + target，界面文案由 util/AchievementText 映射到 strings.xml
+        assertTrue(AchievementRules.ALL.all { it.target > 0 && it.code.isNotBlank() })
     }
 }

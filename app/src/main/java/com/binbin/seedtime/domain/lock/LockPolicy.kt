@@ -1,19 +1,37 @@
 package com.binbin.seedtime.domain.lock
 
-/** 约束等级——UI 用不同徽章如实标注（Plan 决策 9） */
-enum class ConstraintLevel(val label: String) {
+/**
+ * 约束等级——UI 用不同徽章如实标注（Plan 决策 9）。
+ * 落文案到 UI 层：领域层只给枚举，展示名由 `strings.xml` 提供。
+ */
+enum class ConstraintLevel {
     /** 系统强制：Device Admin 未停用前系统阻止卸载 */
-    SYSTEM_ENFORCED("系统强制"),
+    SYSTEM_ENFORCED,
 
     /** 尽力而为：检测 + 遮挡 + 顶回，可被绕过 */
-    BEST_EFFORT("尽力而为")
+    BEST_EFFORT
+}
+
+/** 拦截判定原因。只作诊断信息，文案不属于领域层 */
+enum class BlockReason {
+    /** 拿不到前台包名（如无障碍事件缺字段） */
+    UNKNOWN_FOREGROUND,
+
+    /** 本 App / 系统 UI / 输入法这类必需应用 */
+    SYSTEM_APP,
+
+    /** 命中用户白名单 */
+    WHITELISTED,
+
+    /** 已离开白名单，因此拦截 */
+    LEFT_WHITELIST
 }
 
 /** 拦截判定结果 */
 data class BlockDecision(
     val blocked: Boolean,
     val level: ConstraintLevel,
-    val reason: String
+    val reason: BlockReason
 )
 
 /**
@@ -45,18 +63,18 @@ object WhitelistPolicy {
      */
     fun evaluate(foregroundPackage: String?, whitelist: Set<String>): BlockDecision {
         if (foregroundPackage == null) {
-            return BlockDecision(false, ConstraintLevel.BEST_EFFORT, "无法识别前台应用")
+            return BlockDecision(false, ConstraintLevel.BEST_EFFORT, BlockReason.UNKNOWN_FOREGROUND)
         }
         if (isAlwaysAllowed(foregroundPackage)) {
-            return BlockDecision(false, ConstraintLevel.BEST_EFFORT, "系统必需应用")
+            return BlockDecision(false, ConstraintLevel.BEST_EFFORT, BlockReason.SYSTEM_APP)
         }
         if (foregroundPackage in whitelist) {
-            return BlockDecision(false, ConstraintLevel.BEST_EFFORT, "在白名单内")
+            return BlockDecision(false, ConstraintLevel.BEST_EFFORT, BlockReason.WHITELISTED)
         }
         return BlockDecision(
             blocked = true,
             level = ConstraintLevel.BEST_EFFORT,
-            reason = "已离开白名单"
+            reason = BlockReason.LEFT_WHITELIST
         )
     }
 }

@@ -16,14 +16,26 @@ import com.binbin.seedtime.di.ServiceLocator
  *    这也意味着：把别人改过的账本导进来，链同样会被「洗白」，
  *    所以导入属于用户的显式选择，界面必须二次确认。
  * 3. 违规流水按 sessionId 映射挂到新记录上。
+ *
+ * **不带任何界面文案**：失败原因用 [Failure] 枚举回报，提示语由 UI 层从 `strings.xml` 取。
  */
 object DataImporter {
+
+    /** 导入失败原因。文案在 `strings.xml`（`import_failure_*`） */
+    enum class Failure {
+        EMPTY_FILE,
+        PASSWORD_REQUIRED,
+        DECRYPT_FAILED,
+        INVALID_FORMAT
+    }
 
     data class Result(
         val ok: Boolean,
         val sessions: Int = 0,
-        /** 失败原因或异常提示；成功且一切正常时为 null */
-        val message: String? = null
+        /** 失败原因；成功时为 null */
+        val failure: Failure? = null,
+        /** 导入成功但重建后验链不通过时的断裂位置；-1 表示链完整 */
+        val chainBrokenAt: Int = -1
     )
 
     /**
@@ -32,18 +44,18 @@ object DataImporter {
      */
     suspend fun import(context: Context, raw: String, password: String? = null): Result {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return Result(false, message = "文件为空")
+        if (trimmed.isEmpty()) return Result(false, failure = Failure.EMPTY_FILE)
 
         val plain = if (trimmed.startsWith("{")) {
             trimmed
         } else {
-            val pwd = password ?: return Result(false, message = "该文件已加密，需要密码")
+            val pwd = password ?: return Result(false, failure = Failure.PASSWORD_REQUIRED)
             DataExporter.decrypt(trimmed, pwd)
-                ?: return Result(false, message = "解密失败，密码不正确")
+                ?: return Result(false, failure = Failure.DECRYPT_FAILED)
         }
 
         val parsed = DataExporter.parseJson(plain)
-            ?: return Result(false, message = "格式不正确，不是种时光导出的文件")
+            ?: return Result(false, failure = Failure.INVALID_FORMAT)
 
         val db = ServiceLocator.database(context)
         val settings = ServiceLocator.settings(context)
@@ -105,8 +117,7 @@ object DataImporter {
 
         // ---- 7. 重建后立刻验链，把结果如实回报 ----
         val brokenAt = HashChain.verify(db.sessionDao().allInChainOrder())
-        val message = if (brokenAt >= 0) "导入完成，但第 ${brokenAt + 1} 条记录校验不通过" else null
-        return Result(ok = true, sessions = parsed.sessions.size, message = message)
+        return Result(ok = true, sessions = parsed.sessions.size, chainBrokenAt = brokenAt)
     }
 
     /** 导出用的整库快照组装（会话 / 违规 / 科目 / D-Day / 成就 / 设置） */

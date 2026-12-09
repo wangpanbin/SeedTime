@@ -51,6 +51,16 @@
     <string name="stats_chain_ok">账本完整</string>
     <string name="stats_chain_broken">账本异常，第 %1$d 条起对不上</string>
     <string name="stats_days_unit">天</string>
+    <string name="stats_chart_desc">科目时长占比环形图</string>
+    <string name="stats_subject_uncategorized">未分类</string>
+    <string name="stats_date_today">今天</string>
+    <string name="stats_date_yesterday">昨天</string>
+    <!-- 同一年内只显示月日，跨年才带上年份，避免顶部那条太宽 -->
+    <string name="stats_date_month_day">%1$d月%2$d日</string>
+    <string name="stats_date_year_month_day">%1$d年%2$d月%3$d日</string>
+    <!-- 时长文案：分钟级精度，不用复数形式（中文不区分单复数） -->
+    <string name="stats_duration_hours_minutes">%1$d 小时 %2$d 分</string>
+    <string name="stats_duration_minutes">%1$d 分钟</string>
 
     <!-- 科目 -->
     <string name="subject_manage">科目管理</string>
@@ -68,6 +78,10 @@
     <string name="dday_name">事件名称</string>
     <string name="dday_date">日期</string>
     <string name="dday_kind">类型</string>
+    <!-- D-Day 类型的展示名：落库存的是 DdayKind.key（postgrad / cet / final） -->
+    <string name="dday_kind_postgrad">考研</string>
+    <string name="dday_kind_cet">四六级</string>
+    <string name="dday_kind_final">期末</string>
     <string name="dday_limit">最多 3 个目标</string>
     <string name="dday_delete_confirm">删除目标「%1$s」？</string>
     <string name="dday_left">还有 %1$d 天</string>
@@ -129,6 +143,15 @@
     <string name="settings_export_done">已导出：%1$s</string>
     <string name="settings_import_done">导入完成，%1$d 条记录</string>
     <string name="settings_import_failed">导入失败：%1$s</string>
+    <!-- 导入失败的各类原因：由 DataImporter.Failure 枚举映射过来 -->
+    <string name="import_failure_empty">文件为空</string>
+    <string name="import_failure_password_required">该文件已加密，需要密码</string>
+    <string name="import_failure_decrypt">解密失败，密码不正确</string>
+    <string name="import_failure_format">格式不正确，不是种时光导出的文件</string>
+    <string name="import_failure_write">写入失败</string>
+    <string name="import_failure_read">无法读取文件</string>
+    <string name="import_failure_unknown">未知错误</string>
+    <string name="import_chain_broken">第 %1$d 条记录校验不通过</string>
     <string name="settings_verify_chain">校验账本完整性</string>
     <string name="settings_clear">清空学习记录</string>
     <string name="settings_clear_confirm">清空全部学习记录？</string>
@@ -173,6 +196,10 @@
     <string name="lock_whitelist_empty">没有可选择的应用</string>
     <string name="lock_whitelist_selected">已选 %1$d</string>
     <string name="lock_whitelist_empty_selected">先选至少一个应用</string>
+    <string name="lock_whitelist_note">锁机期间只允许这里勾选的应用继续使用</string>
+    <string name="lock_whitelist_more">等 %1$d 个</string>
+    <string name="lock_pin_confirm">再次输入</string>
+    <string name="lock_pin_mismatch">两次输入不一致</string>
 
     <!-- 权限引导 -->
     <string name="guide_title">权限与后台自启</string>
@@ -186,6 +213,10 @@
     <string name="guide_rom_title">后台与自启清单</string>
     <string name="guide_rom_note">各家 ROM 入口位置不同，按清单逐项确认</string>
     <string name="guide_lock_blocked">锁机需要无障碍服务，否则无法拦截切出</string>
+    <string name="guide_section_permissions">权限清单</string>
+    <string name="guide_entry_app_details">应用详情页</string>
+    <string name="guide_entry_battery">电池优化设置</string>
+    <string name="guide_setting_unavailable">该设置项在本机不可用</string>
 
     <!-- 锁机界面 -->
     <string name="lock_title">锁机中</string>
@@ -209,12 +240,35 @@
     <string name="notification_timer_title">专注进行中</string>
     <string name="notification_timer_text">保持专注，时间在流逝</string>
     <string name="notification_channel_timer">计时中</string>
+    <string name="notification_channel_timer_desc">专注计时进行中的常驻通知</string>
     <string name="notification_channel_reminder">学习提醒</string>
+    <string name="notification_channel_reminder_desc">习惯学习、久坐护眼、遗忘回归与 D-Day 提醒</string>
     <string name="notification_reminder_habit">该学习了</string>
+    <string name="notification_reminder_habit_body">这个时段你通常最专注，先开始一个番茄。</string>
     <string name="notification_reminder_break">起来走两步，看看远处</string>
+    <string name="notification_reminder_break_body">连续专注 %1$d 分钟，看看远处 20 秒。</string>
     <string name="notification_reminder_regression">断了 %1$d 天，今天续上吗</string>
+    <string name="notification_reminder_regression_body">要续上吗？先从 25 分钟开始。</string>
     <string name="notification_reminder_dday">距离 %1$s 还有 %2$d 天</string>
+    <string name="notification_reminder_dday_body">冲刺阶段，把专注时间留给最要紧的科目。</string>
+    <string name="notification_reminder_dday_placeholder">D-Day</string>
     <string name="notification_achievement">解锁成就：%1$s</string>
+    <!-- 成就标题与描述：领域层只持有 code + target，文案在这里按 code 映射（util/AchievementText.kt） -->
+    <string name="achievement_streak_7_title">七日不辍</string>
+    <string name="achievement_streak_7_desc">连续打卡 7 天</string>
+    <string name="achievement_streak_30_title">月度坚持</string>
+    <string name="achievement_streak_30_desc">连续打卡 30 天</string>
+    <string name="achievement_hours_100_title">百时沉淀</string>
+    <string name="achievement_hours_100_desc">累计专注 100 小时</string>
+    <string name="achievement_hours_10_title">十小时起步</string>
+    <string name="achievement_hours_10_desc">累计专注 10 小时</string>
+    <string name="achievement_sessions_100_title">百次专注</string>
+    <string name="achievement_sessions_100_desc">完成 100 次专注</string>
+    <string name="achievement_subjects_5_title">博学</string>
+    <string name="achievement_subjects_5_desc">使用过 5 个不同科目</string>
+    <string name="achievement_dday_3_title">三战定局</string>
+    <string name="achievement_dday_3_desc">设置 3 个重要考试节点</string>
+    <string name="achievement_unknown">新成就</string>
     <string name="notification_channel_update">版本更新</string>
     <string name="notification_channel_update_desc">发现新版本时提醒（仅在打开「每天自动检查」后出现）</string>
     <string name="notification_update_title">种时光有新版本</string>

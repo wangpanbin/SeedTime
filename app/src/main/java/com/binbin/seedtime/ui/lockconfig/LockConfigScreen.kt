@@ -84,11 +84,7 @@ import java.util.Locale
  * 页面只做「配置 + 展示」，不承担拦截逻辑：真正的执行方在
  * LockAccessibilityService（白名单拦截）与 LockAdminReceiver（防卸载）。
  *
- * 直写中文文案（待并入 strings.xml）：
- * - "再次输入"：确认密码输入框的标签，现有 string 只有对话框标题，没有确认框标签。
- * - "两次输入不一致"：两次输入不同时的错误提示，现有 string 语义均为「位数不对」，不适用。
- * - "等 N 个"：白名单应用超过 5 个时的省略说明，现有 string 只能表达总数。
- * - "该设置项在本机不可用"：系统设置页打开失败时的 Toast 文案，现有 string 无对应语义。
+ * 文案全部在 `strings.xml`（`lock_*`），不在这里写死中文。
  */
 @Composable
 fun LockConfigScreen(onBack: () -> Unit) {
@@ -303,9 +299,8 @@ fun LockConfigScreen(onBack: () -> Unit) {
                         )
                         if (names.size > 5) {
                             Spacer(Modifier.height(2.dp))
-                            // 本行文案待并入 strings.xml：现有 string 只能表达总数，无法表达「其余 N 个」
                             Text(
-                                text = "等 " + (names.size - 5) + " 个",
+                                text = stringResource(R.string.lock_whitelist_more, names.size - 5),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextTertiary
                             )
@@ -370,6 +365,7 @@ private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var errorText by remember { mutableStateOf<String?>(null) }
 
     val invalidText = stringResource(R.string.escape_pin_invalid)
+    val mismatchText = stringResource(R.string.lock_pin_mismatch)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -389,8 +385,8 @@ private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                 OutlinedTextField(
                     value = second,
                     onValueChange = { value -> second = value.filter(Char::isDigit).take(6) },
-                    // 本行文案待并入 strings.xml：现有 string 缺少「确认密码」输入框标签
-                    label = { Text("再次输入") },
+                    // 本行文案在 strings.xml：lock_pin_confirm
+                    label = { Text(stringResource(R.string.lock_pin_confirm)) },
                     singleLine = true,
                     isError = errorText != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -412,8 +408,7 @@ private fun PinDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                 onClick = {
                     when {
                         first.length != 6 -> errorText = invalidText
-                        // 本行文案待并入 strings.xml：现有 string 无「两次输入不一致」语义
-                        first != second -> errorText = "两次输入不一致"
+                        first != second -> errorText = mismatchText
                         else -> onSave(first)
                     }
                 }
@@ -581,7 +576,11 @@ private fun launchSystemPage(context: Context, intent: Intent) {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         // 本行文案待并入 strings.xml：现有 string 无「系统设置页不可用」语义
-        Toast.makeText(context, "该设置项在本机不可用", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+        context,
+        context.getString(R.string.guide_setting_unavailable),
+        Toast.LENGTH_SHORT
+    ).show()
     }
 }
 

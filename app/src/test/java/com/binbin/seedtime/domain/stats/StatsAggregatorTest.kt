@@ -103,12 +103,14 @@ class StatsAggregatorTest {
     }
 
     @Test
-    fun `未分类科目的名字兜底`() {
+    fun `未分类科目的名字由 UI 层兜底`() {
         val slices = StatsAggregator.bySubject(
             listOf(record(1, at(2026, 3, 1, 9), 60_000L, subjectId = null)),
             emptyMap()
         )
-        assertEquals("未分类", slices.single().subjectName)
+        // 领域层不写中文：未分类时 subjectId 与 subjectName 同时为 null
+        assertEquals(null, slices.single().subjectId)
+        assertEquals(null, slices.single().subjectName)
     }
 
     @Test

@@ -38,7 +38,7 @@
     { "id": 1, "name": "数学", "colorHex": "#3FBF7F", "builtin": true, "sortOrder": 0 }
   ],
   "ddays": [
-    { "id": 1, "title": "考研初试", "date": 1800000000000, "kind": "考研", "createdAt": 1789990000000 }
+    { "id": 1, "title": "考研初试", "date": 1800000000000, "kind": "postgrad", "createdAt": 1789990000000 }
   ],
   "achievements": [
     { "code": "streak_7", "unlockedAt": 1789990000000, "progress": 7, "target": 7 }
@@ -55,6 +55,9 @@
 - `status`：`COMPLETED`（完成）或 `ABORTED`（作废：提前结束 / 违规 / 紧急退出）。
 - `prevHash` / `hash`：账本哈希链，`hash = SHA256(canonical(session) + "|" + prevHash)`，链首为 `GENESIS`。
 - `settings`：DataStore 里所有键的字符串快照，集合类型用逗号连接（如 `lock_whitelist`）。
+- `kind`（D-Day 类型）：新版本存稳定标识 `postgrad` / `cet` / `final`；
+  **旧文件与旧库里的中文（`考研` / `四六级` / `期末`）照样能读**，
+  由 `domain/dday/DdayKind.from()` 作为迁移别名兼容，所以升级不需要数据迁移。
 - `violations`：切出白名单的流水；**没有这个数组的旧文件也能导入**（按空处理）。
 
 ## 3. 导入语义

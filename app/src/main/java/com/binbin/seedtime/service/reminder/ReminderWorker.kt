@@ -53,7 +53,7 @@ class ReminderWorker(
                 regressionEnabled = settings.remindRegression.first(),
                 ddayEnabled = settings.remindDday.first()
             )
-            decisions.forEach { deliver(context, it, input, built.ddayTitle) }
+            decisions.forEach { deliver(context, it, built.ddayTitle) }
             Result.success()
         } catch (e: Exception) {
             // 提醒是附加值：单次失败不值得让 WorkManager 反复重试、写一堆日志
@@ -124,7 +124,6 @@ class ReminderWorker(
     private fun deliver(
         context: Context,
         decision: ReminderDecision,
-        input: ReminderInput,
         ddayTitle: String?
     ) {
         val state = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
@@ -134,7 +133,7 @@ class ReminderWorker(
 
         if (!notificationsAllowed(context)) return
 
-        val (title, text) = buildContent(context, decision, input, ddayTitle)
+        val (title, text) = buildContent(context, decision, ddayTitle)
         val open = PendingIntent.getActivity(
             context,
             0,
@@ -161,31 +160,35 @@ class ReminderWorker(
     }
 
     /**
-     * 通知文案优先走 string resource（界面与通知同源），
-     * 规则层的 decision.title/body 作为兜底。
+     * 通知文案。领域层只告诉我们「哪类提醒 + 那个数」，标题与正文都在这里从 strings.xml 拼。
+     * 以前正文由 `ReminderRules` 写死中文，等于把界面文案漏进了纯 Kotlin 领域层。
      */
     private fun buildContent(
         context: Context,
         decision: ReminderDecision,
-        input: ReminderInput,
         ddayTitle: String?
-    ): Pair<String, String> = when (decision.type) {
-        ReminderType.HABIT ->
-            context.getString(R.string.notification_reminder_habit) to decision.body
+    ): Pair<String, String> {
+        val value = decision.value ?: 0
+        return when (decision.type) {
+            ReminderType.HABIT ->
+                context.getString(R.string.notification_reminder_habit) to
+                    context.getString(R.string.notification_reminder_habit_body)
 
-        ReminderType.BREAK ->
-            context.getString(R.string.notification_reminder_break) to decision.body
+            ReminderType.BREAK ->
+                context.getString(R.string.notification_reminder_break) to
+                    context.getString(R.string.notification_reminder_break_body, value)
 
-        ReminderType.REGRESSION ->
-            (context.getString(R.string.notification_reminder_regression, input.daysSinceLastSession ?: 0)
-                to decision.body)
+            ReminderType.REGRESSION ->
+                context.getString(R.string.notification_reminder_regression, value) to
+                    context.getString(R.string.notification_reminder_regression_body)
 
-        ReminderType.DDAY ->
-            (context.getString(
-                R.string.notification_reminder_dday,
-                ddayTitle ?: "D-Day",
-                input.daysToDday ?: 0
-            ) to decision.body)
+            ReminderType.DDAY ->
+                context.getString(
+                    R.string.notification_reminder_dday,
+                    ddayTitle ?: context.getString(R.string.notification_reminder_dday_placeholder),
+                    value
+                ) to context.getString(R.string.notification_reminder_dday_body)
+        }
     }
 
     private fun notificationsAllowed(context: Context): Boolean = runCatching {

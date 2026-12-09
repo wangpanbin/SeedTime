@@ -2,6 +2,7 @@ package com.binbin.seedtime.data.repo
 
 import com.binbin.seedtime.data.db.DdayDao
 import com.binbin.seedtime.data.db.DdayEntity
+import com.binbin.seedtime.domain.dday.DdayKind
 import kotlinx.coroutines.flow.Flow
 
 /** D-Day 仓库。最多 3 个事件（Plan 默认项）。 */
@@ -13,10 +14,13 @@ class DdayRepository(private val dao: DdayDao) {
 
     /**
      * 新增 D-Day。超过上限时返回 false（不静默丢弃）。
+     * 落库的是 [DdayKind.key]，不是展示名。
      */
-    suspend fun add(title: String, date: Long, kind: String): Boolean {
+    suspend fun add(title: String, date: Long, kind: DdayKind): Boolean {
         if (dao.allOnce().size >= MAX_EVENTS) return false
-        dao.insert(DdayEntity(title = title, date = date, kind = kind, createdAt = System.currentTimeMillis()))
+        dao.insert(
+            DdayEntity(title = title, date = date, kind = kind.key, createdAt = System.currentTimeMillis())
+        )
         return true
     }
 
@@ -28,12 +32,5 @@ class DdayRepository(private val dao: DdayDao) {
 
     companion object {
         const val MAX_EVENTS = 3
-
-        /** D-Day 类型 */
-        const val KIND_POSTGRAD = "考研"
-        const val KIND_CET = "四六级"
-        const val KIND_FINAL = "期末"
-
-        val KINDS = listOf(KIND_POSTGRAD, KIND_CET, KIND_FINAL)
     }
 }

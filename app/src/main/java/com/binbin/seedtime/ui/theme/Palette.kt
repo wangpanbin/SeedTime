@@ -62,6 +62,50 @@ data class Palette(
     val info: Long
 )
 
+/**
+ * 图表色板：科目占比环（`ui/stats/SubjectDonut.kt`）的扇区色。
+ *
+ * 与 [Palette] 刻意分开，理由有两条：
+ * 1. **主题无关**。同一科目在 4 个主题下必须是同一色，否则「颜色 → 科目」这层记忆
+ *    每换一次主题就作废；所以这里只有明暗两套，不随 accent 色相走。
+ * 2. **口径不同**。正文按 4.5:1 / 7:1 要求，扇区是「非文本图形」，WCAG 门槛是 3:1；
+ *    混进 [Palette] 会被正文口径带着压成灰。
+ *
+ * 色相在环上均匀铺开（相邻至少隔 30°，见 [ThemePaletteTest]），避免两个相邻扇区糊在一起。
+ * 深浅两套各自与卡片底达成 ≥3:1，实测约 4.5:1（浅色）/ 6:1（深色），留了余量。
+ */
+object ChartPalettes {
+
+    /** 色板容量。超过这个科目数由 `domain/stats/SliceColors.kt` 做线性探测避让。 */
+    const val SIZE: Int = 8
+
+    /** 浅色：红 / 琥珀 / 橄榄 / 绿 / 青 / 蓝 / 紫 / 洋红，全部对 `#FFFFFF` ≥ 4.5:1 */
+    val LIGHT: List<Long> = listOf(
+        0xFFDB3A32L,
+        0xFF96711AL,
+        0xFF518417L,
+        0xFF188850L,
+        0xFF1B8296L,
+        0xFF4371DEL,
+        0xFF9654E1L,
+        0xFFD8269DL
+    )
+
+    /** 深色：同色相族提亮一档，对四套主题的卡片底均 ≥ 6:1 */
+    val DARK: List<Long> = listOf(
+        0xFFE47872L,
+        0xFFBF9024L,
+        0xFF69A820L,
+        0xFF21AD67L,
+        0xFF24A5BFL,
+        0xFF7496E4L,
+        0xFFB182E7L,
+        0xFFE36EBCL
+    )
+
+    fun of(dark: Boolean): List<Long> = if (dark) DARK else LIGHT
+}
+
 object SeedPalettes {
 
     // ---- 语义色：不随主题色相变，只分明暗两套 ----

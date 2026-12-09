@@ -21,19 +21,19 @@ object NotificationChannels {
 
         val timer = NotificationChannel(
             TIMER,
-            "计时中",
+            context.getString(R.string.notification_channel_timer),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "专注计时进行中的常驻通知"
+            description = context.getString(R.string.notification_channel_timer_desc)
             setShowBadge(false)
         }
 
         val reminder = NotificationChannel(
             REMINDER,
-            "学习提醒",
+            context.getString(R.string.notification_channel_reminder),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "习惯学习、久坐护眼、遗忘回归与 D-Day 提醒"
+            description = context.getString(R.string.notification_channel_reminder_desc)
         }
 
         manager.createNotificationChannel(timer)

@@ -128,6 +128,15 @@ class ReminderRulesTest {
 
     private fun assertNotNullDecision(decision: ReminderDecision?) {
         assertTrue("期望产生一条提醒", decision != null)
-        assertTrue(decision!!.fired)
+    }
+
+    @Test
+    fun `提醒只携带模板参数不携带文案`() {
+        // 领域层不得出现界面文案：标题/正文由 service 层从 strings.xml 组装，
+        // 这里只验证「模板要填的那个数」是正确的。
+        assertEquals(50, ReminderRules.breakReminder(input(continuous = 50), enabled = true)?.value)
+        assertEquals(3, ReminderRules.regressionReminder(input(daysSince = 3), enabled = true)?.value)
+        assertEquals(5, ReminderRules.ddayReminder(input(daysToDday = 5), enabled = true)?.value)
+        assertNull(ReminderRules.habitReminder(input(minute = 20 * 60), enabled = true)?.value)
     }
 }

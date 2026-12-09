@@ -65,10 +65,7 @@ import com.binbin.seedtime.ui.theme.TextTertiary
  * - 通知：计时前台服务要能弹出常驻通知。
  * - 设备管理员：极限档靠它阻止卸载。
  *
- * 直写中文文案（待并入 strings.xml）：
- * - "权限清单"：区块标题，现有 string 只有页面标题，没有区块标题。
- * - "应用详情页"、"电池优化设置"：两个系统入口按钮，现有 string 无对应文案。
- * - "该设置项在本机不可用"：系统设置页打不开时的 Toast，现有 string 无对应语义。
+ * 文案全部在 `strings.xml`（`guide_*`），不在这里写死中文。
  */
 @Composable
 fun PermissionGuideScreen(onBack: () -> Unit) {
@@ -103,8 +100,7 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ConfigCard {
-                // 本行文案待并入 strings.xml：现有 string 只有页面标题，没有区块标题
-                SectionTitle(text = "权限清单")
+                SectionTitle(text = stringResource(R.string.guide_section_permissions))
 
                 PermissionRow(
                     title = stringResource(R.string.guide_accessibility),
@@ -139,16 +135,14 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
                     color = TextSecondary,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
                 )
-                // 本行文案待并入 strings.xml：现有 string 无「应用详情页」入口文案
-                EntryButton(text = "应用详情页") {
+                EntryButton(text = stringResource(R.string.guide_entry_app_details)) {
                     val intent = Intent(
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         Uri.fromParts("package", context.packageName, null)
                     )
                     launchSystemPage(context, intent)
                 }
-                // 本行文案待并入 strings.xml：现有 string 无「电池优化设置」入口文案
-                EntryButton(text = "电池优化设置") {
+                EntryButton(text = stringResource(R.string.guide_entry_battery)) {
                     launchSystemPage(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
             }
@@ -290,7 +284,11 @@ private fun launchSystemPage(context: Context, intent: Intent) {
         }
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
-        // 本行文案待并入 strings.xml：现有 string 无「系统设置页不可用」语义
-        Toast.makeText(context, "该设置项在本机不可用", Toast.LENGTH_SHORT).show()
+        // 本行文案在 strings.xml：guide_setting_unavailable
+        Toast.makeText(
+            context,
+            context.getString(R.string.guide_setting_unavailable),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }

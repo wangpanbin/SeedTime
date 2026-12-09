@@ -111,6 +111,75 @@ class ThemePaletteTest {
     }
 
     @Test
+    fun `图表色板两套各八色`() {
+        assertTrue("浅色图表色板应有 ${ChartPalettes.SIZE} 色", ChartPalettes.LIGHT.size == ChartPalettes.SIZE)
+        assertTrue("深色图表色板应有 ${ChartPalettes.SIZE} 色", ChartPalettes.DARK.size == ChartPalettes.SIZE)
+        ChartPalettes.LIGHT.forEach { assertTrue("浅色图表色必须是不透明色", (it ushr 24) == 0xFFL) }
+        ChartPalettes.DARK.forEach { assertTrue("深色图表色必须是不透明色", (it ushr 24) == 0xFFL) }
+        assertTrue(
+            "图表色板内不得有重复色值",
+            ChartPalettes.LIGHT.toSet().size == ChartPalettes.SIZE &&
+                ChartPalettes.DARK.toSet().size == ChartPalettes.SIZE
+        )
+    }
+
+    /**
+     * 扇区是「非文本图形」，按 WCAG 2.1 的 3:1 门槛断言——不能用正文的 4.5/7:1，
+     * 否则为了凑对比度会把色相压成一片灰，反而失去区分度。
+     */
+    @Test
+    fun `图表色在卡片底上都看得见`() {
+        // 浅色：四套主题共用同一张白卡，只需盯 #FFFFFF
+        val lightSurface = SeedPalettes.of(ThemeId.GROWTH, dark = false).surface
+        ChartPalettes.LIGHT.forEachIndexed { index, color ->
+            assertContrast("chartLight[$index]/surface", color, lightSurface, 3.0)
+        }
+
+        // 深色：四套主题的卡片底不相等，最暗与最亮两个都要过
+        val darkSurfaces = ThemeId.entries.map { SeedPalettes.of(it, dark = true).surface }
+        ChartPalettes.DARK.forEachIndexed { index, color ->
+            darkSurfaces.forEach { surface ->
+                assertContrast("chartDark[$index]/surface", color, surface, 3.0)
+            }
+        }
+    }
+
+    /**
+     * 两个相邻扇区的色相不能太近，否则「不同科目不同色」就名不副实。
+     * 按色环算最近的两个相邻色相差，要求 ≥ 30°。
+     */
+    @Test
+    fun `图表色在色环上均匀铺开`() {
+        listOf("light" to ChartPalettes.LIGHT, "dark" to ChartPalettes.DARK).forEach { (tag, colors) ->
+            val hues = colors.map { hueOf(it) }.sorted()
+            val gaps = (1 until hues.size).map { hues[it] - hues[it - 1] } +
+                (360.0 - hues.last() + hues.first())
+            val minGap = gaps.min()
+            assertTrue(
+                "$tag 图表色相邻色相差 ${"%.1f".format(minGap)}° 小于 30°（gaps=${gaps.map { "%.1f".format(it) }}）",
+                minGap >= 30.0
+            )
+        }
+    }
+
+    /** RGB → HSL 的色相角（0~360），只用来算色环间距 */
+    private fun hueOf(argb: Long): Double {
+        val r = ((argb shr 16) and 0xFF).toDouble() / 255.0
+        val g = ((argb shr 8) and 0xFF).toDouble() / 255.0
+        val b = (argb and 0xFF).toDouble() / 255.0
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        val delta = max - min
+        if (delta == 0.0) return 0.0
+        val hue = when (max) {
+            r -> 60.0 * (((g - b) / delta) % 6.0)
+            g -> 60.0 * (((b - r) / delta) + 2.0)
+            else -> 60.0 * (((r - g) / delta) + 4.0)
+        }
+        return (hue + 360.0) % 360.0
+    }
+
+    @Test
     fun `明暗两套的底色确实方向相反`() {
         ThemeId.entries.forEach { id ->
             val dark = SeedPalettes.of(id, dark = true)

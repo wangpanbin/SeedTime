@@ -58,8 +58,7 @@ import java.util.Locale
  * 锁机期间只有白名单里的应用能留在前台（由 LockAccessibilityService 执行），
  * 所以这页勾选什么，等于锁机时放行什么。
  *
- * 直写中文文案（待并入 strings.xml）：
- * - "锁机期间只允许这里勾选的应用继续使用"：页面用途说明，现有 string 没有对应说明文案。
+ * 文案全部在 `strings.xml`（`lock_whitelist_*`）。
  */
 @Composable
 fun WhitelistPickerScreen(onBack: () -> Unit) {
@@ -107,9 +106,9 @@ fun WhitelistPickerScreen(onBack: () -> Unit) {
                 color = Accent
             )
             Spacer(Modifier.height(4.dp))
-            // 本行文案待并入 strings.xml：现有 string 没有「白名单作用」的说明文案
+            // 本行文案在 strings.xml：lock_whitelist_note
             Text(
-                text = "锁机期间只允许这里勾选的应用继续使用",
+                text = stringResource(R.string.lock_whitelist_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )

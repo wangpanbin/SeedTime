@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.binbin.seedtime.R
 import com.binbin.seedtime.audio.WhiteNoisePlayer
+import androidx.annotation.StringRes
 import com.binbin.seedtime.data.export.DataExporter
 import com.binbin.seedtime.data.export.DataImporter
 import com.binbin.seedtime.data.repo.LockTier
@@ -207,7 +208,7 @@ fun SettingsScreen(
             val ok = writeText(context, uri, payload)
             toast(
                 if (ok) context.getString(R.string.settings_export_done, fileName("json"))
-                else context.getString(R.string.settings_import_failed, "写入失败")
+                else context.getString(R.string.settings_import_failed, context.getString(R.string.import_failure_write))
             )
         }
     }
@@ -221,7 +222,7 @@ fun SettingsScreen(
             val ok = writeText(context, uri, csv)
             toast(
                 if (ok) context.getString(R.string.settings_export_done, fileName("csv"))
-                else context.getString(R.string.settings_import_failed, "写入失败")
+                else context.getString(R.string.settings_import_failed, context.getString(R.string.import_failure_write))
             )
         }
     }
@@ -237,7 +238,12 @@ fun SettingsScreen(
                 }.getOrNull()
             }
             if (raw == null) {
-                toast(context.getString(R.string.settings_import_failed, "无法读取文件"))
+                toast(
+                    context.getString(
+                        R.string.settings_import_failed,
+                        context.getString(R.string.import_failure_read)
+                    )
+                )
                 return@launch
             }
             if (raw.trimStart().startsWith("{")) {
@@ -255,10 +261,16 @@ fun SettingsScreen(
             val result = DataImporter.import(context, raw, password)
             if (result.ok) {
                 AchievementSync.sync(context)
-                val suffix = result.message?.let { " · $it" } ?: ""
+                // 链没断就不画蛇添足；断了如实说出来，不静默吞掉
+                val suffix = if (result.chainBrokenAt >= 0) {
+                    " · " + context.getString(R.string.import_chain_broken, result.chainBrokenAt + 1)
+                } else {
+                    ""
+                }
                 toast(context.getString(R.string.settings_import_done, result.sessions) + suffix)
             } else {
-                toast(context.getString(R.string.settings_import_failed, result.message ?: ""))
+                val reason = context.getString(result.failure.messageRes())
+                toast(context.getString(R.string.settings_import_failed, reason))
             }
         }
     }
@@ -1007,6 +1019,19 @@ private fun fileName(extension: String): String {
 }
 
 private fun versionName(context: Context): String = UpdateRepository.currentVersionName(context)
+
+/**
+ * 导入失败原因 → 文案。`DataImporter` 只回报 [DataImporter.Failure] 枚举，
+ * 中文提示留在 UI 层——数据层不该知道界面怎么说。
+ */
+@StringRes
+private fun DataImporter.Failure?.messageRes(): Int = when (this) {
+    DataImporter.Failure.EMPTY_FILE -> R.string.import_failure_empty
+    DataImporter.Failure.PASSWORD_REQUIRED -> R.string.import_failure_password_required
+    DataImporter.Failure.DECRYPT_FAILED -> R.string.import_failure_decrypt
+    DataImporter.Failure.INVALID_FORMAT -> R.string.import_failure_format
+    null -> R.string.import_failure_unknown
+}
 
 private fun writeText(context: Context, uri: Uri, text: String): Boolean =
     runCatching {

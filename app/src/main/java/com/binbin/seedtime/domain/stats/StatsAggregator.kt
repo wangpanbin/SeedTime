@@ -15,7 +15,8 @@ data class FocusRecord(
 /** 科目时长分布 */
 data class SubjectSlice(
     val subjectId: Long?,
-    val subjectName: String,
+    /** 科目名；null 表示未分类（展示名由 UI 层用字符串资源渲染） */
+    val subjectName: String?,
     val millis: Long,
     val ratio: Float
 )
@@ -28,9 +29,12 @@ data class LedgerSummary(
     val streakDays: Int
 )
 
-/** 统计维度 */
-enum class StatsRange(val label: String) {
-    DAY("日"), WEEK("周"), MONTH("月")
+/**
+ * 统计维度。文案在 `res/values/strings.xml`（`stats_range_*`），由 UI 层映射，
+ * 领域层不持有任何界面文案。
+ */
+enum class StatsRange {
+    DAY, WEEK, MONTH
 }
 
 /**
@@ -51,7 +55,8 @@ object StatsAggregator {
 
     /**
      * 科目分布。ratio 基于总时长计算；总时长为 0 时 ratio 全为 0。
-     * subjectId 为 null 的归到「未分类」。
+     * subjectId 为 null 的归到「未分类」，此时 subjectName 也为 null——
+     * 领域层不写中文，展示名由 UI 用字符串资源兜底。
      */
     fun bySubject(
         records: List<FocusRecord>,
@@ -65,7 +70,7 @@ object StatsAggregator {
                 val millis = list.sumOf { it.actualMillis }
                 SubjectSlice(
                     subjectId = subjectId,
-                    subjectName = names[subjectId] ?: "未分类",
+                    subjectName = names[subjectId],
                     millis = millis,
                     ratio = if (total > 0) millis.toFloat() / total.toFloat() else 0f
                 )

@@ -43,6 +43,7 @@ import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
+import com.binbin.seedtime.util.AchievementText
 
 /**
  * 成就页（Plan V4）。
@@ -90,6 +91,9 @@ private fun AchievementRow(rule: AchievementRule, row: AchievementEntity?) {
     val unlocked = row?.unlockedAt != null
     val progress = (row?.progress ?: 0).coerceIn(0, rule.target)
     val ratio = if (rule.target <= 0) 0f else progress.toFloat() / rule.target.toFloat()
+    // 标题/描述不在领域层：按 code 从 strings.xml 取
+    val title = stringResource(AchievementText.titleRes(rule.code))
+    val description = stringResource(AchievementText.descriptionRes(rule.code))
 
     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
         Row(
@@ -98,7 +102,7 @@ private fun AchievementRow(rule: AchievementRule, row: AchievementEntity?) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = rule.title,
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = if (unlocked) Accent else TextPrimary
             )
@@ -114,7 +118,7 @@ private fun AchievementRow(rule: AchievementRule, row: AchievementEntity?) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = rule.description,
+            text = description,
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary
         )

@@ -61,16 +61,17 @@ app/src/main/java/com/binbin/seedtime/
 │   └── repo/      # 各领域 Repository
 ├── domain/        # 纯 Kotlin 业务规则，JVM 可测，禁止 import android.*
 │   ├── timer/     # 计时状态机、时钟守卫
-│   ├── stats/     # 时间账本聚合
+│   ├── stats/     # 时间账本聚合、占比环配色下标（SliceColors）
 │   ├── lock/      # 白名单判定、约束等级
 │   ├── achieve/   # 成就规则
 │   ├── remind/    # 提醒规则
+│   ├── dday/      # D-Day 类型（存储 key + 旧中文兼容）
 │   └── quote/     # 励志语
 ├── service/       # 前台计时服务、无障碍拦截服务、开机/时间变更广播、提醒 Worker、成就同步、更新检查 Worker
 ├── ui/            # Compose 页面（按功能分目录）、主题、导航
 ├── di/            # 手写依赖容器 ServiceLocator（刻意不引 Hilt/Koin）
 ├── audio/         # 白噪音播放
-└── util/          # Pbkdf2、PinHasher
+└── util/          # Pbkdf2、PinHasher、AchievementText（成就 code → 文案资源）
 ```
 
 - `app/schemas/` —— Room 导出 schema，改实体后须同步提交
@@ -86,19 +87,25 @@ app/src/main/java/com/binbin/seedtime/
 
 - Kotlin 官方风格（`kotlin.code.style=official`），4 空格缩进，IDE code scheme 为 `KOTLIN_OFFICIAL`
 - **注释与文档注释用中文**，与现有代码保持一致
-- 界面文案一律进 `res/values/strings.xml`，不在代码里写死中文
+- 界面文案一律进 `res/values/strings.xml`，不在代码里写死中文；**`domain/` 与 `data/` 也不得住界面文案**（它们拿不到 `stringResource`，写了就只能写死中文）。三种已落地的形态照拄即可：
+  - 提醒：`domain/remind` 只产 `ReminderDecision(type, value)`，`service/reminder/ReminderWorker.kt` 从 strings.xml 拼标题与正文；
+  - 成就：`AchievementRule(code, target)` 只持标识与阈值，`util/AchievementText.kt` 按 code 映射标题/描述（UI 与通知共用）；
+  - 导入失败：`DataImporter.Result(failure, chainBrokenAt)` 只用枚举回报，提示语由 `ui/settings/SettingsScreen.kt` 映射。
+  - 存储值同理：落库存**稳定 key** 而不是展示名（`domain/dday/DdayKind`），旧中文值在 `from()` 里做迁移别名兼容，不改数据库也不丢行。
+- 反例（刻意保留，不要拿它们当惯例）：`domain/quote/Quotes.kt` 的憲志语、`data/export/DataExporter.kt` 的 CSV 表头与状态列 —— 前者是语料而不是标签，后者是 `docs/data-format.md` 里已固定的文件格式契约。
 - 外观是**可切换矩阵**：4 个主题（生长绿 / 海蓝 / 樱粉 / 紫罗兰）× 明暗三态（跟随系统 / 浅色 / 深色）；锁机全屏页固定深色，只跟随强调色
-- 全部色值集中在 `ui/theme/Palette.kt`（**纯 Kotlin，不 import Compose/Android**，Compose 层与无障碍服务共用）；`ui/theme/Color.kt` 只是 14 个 `@Composable` 只读属性。不做动态取色（wallpaper 取色会让主题矩阵失去唯一事实源）
-- **改色值必须让 `ThemePaletteTest` 的 WCAG 对比度断言保持全绿**（4 主题 × 明暗 2 = 8 套全覆盖）
+- 全部色值集中在 `ui/theme/Palette.kt`（**纯 Kotlin，不 import Compose/Android**，Compose 层与无障碍服务共用）；`ui/theme/Color.kt` 只是 15 个 `@Composable` 只读属性。不做动态取色（wallpaper 取色会让主题矩阵失去唯一事实源）
+- 另有**独立于主题的图表色板** `ChartPalettes`（同文件，明暗各 8 色）：账本页科目占比环的扇区色，同一科目在 4 个主题下必须同色，否则「颜色 → 科目」的记忆每换一次主题就作废。扇区色位由 `domain/stats/SliceColors.kt` 按 subjectId 哈希 + 线性探测算出（看起来随机、实则稳定，同一张图不撞色）；**不要再给科目另造一套配色**，`SubjectEntity.colorHex` 只服务于科目管理页自己的色点
+- **改色值必须让 `ThemePaletteTest` 的 WCAG 对比度断言保持全绿**（4 主题 × 明暗 2 = 8 套全覆盖）；图表色板按**非文本图形口径 3:1** 断言（不能套正文的 4.5/7:1，否则为了凑对比度会把扇区色压成一片灰）
 - 界面坚持「少字」：功能说明写进 `docs/`，界面上只留结论与状态
 - 依赖必须先进 `libs.versions.toml`，不要在模块内自加仓库
 - **不要在静态字段里持有 Context 或服务实例**：无障碍服务曾用 `companion object` 强引用自身（服务→overlay View→Context），lint 报 `StaticFieldLeak`；现改用 `WeakReference`，见 `service/LockAccessibilityService.kt`
 
 ## 测试
 
-- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，99 个用例 / 12 个测试类，均在 `app/src/test/`；其中 `ui/theme/ThemePaletteTest` 是纯 JVM 的 WCAG 对比度护栏，`domain/update/VersionRulesTest`、`domain/update/ReleasePayloadTest` 是版本比较与 GitHub JSON 解析的护栏，都不依赖 Android 运行时）
+- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，119 个用例 / 14 个测试类，均在 `app/src/test/`；其中 `ui/theme/ThemePaletteTest` 是纯 JVM 的 WCAG 对比度护栏（含图表色板的 3:1 图形口径与色相间距），`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值的向后兼容护栏，`domain/update/VersionRulesTest`、`domain/update/ReleasePayloadTest` 是版本比较与 GitHub JSON 解析的护栏，都不依赖 Android 运行时）
 - 仪器测试：`.\gradlew.bat connectedDebugAndroidTest`（`app/src/androidTest/` 目前只有默认模板用例，没有 Compose UI 测试）
-- Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 44 条，均非阻塞项：资源未使用 29、依赖可升级 7、UseKtx 2、InlinedApi 2、OldTargetApi / RedundantLabel / UnusedAttribute / ObsoleteLintCustomCheck 各 1；`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
+- Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 45 条、无提示，均非阻塞项：资源未使用 24、依赖可升级 13（GradleDependency 11 + AGP 版本 + 新版可用各 1）、UseKtx 2、InlinedApi 2、OldTargetApi / RedundantLabel / UnusedAttribute / ObsoleteLintCustomCheck 各 1；`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
 - **`domain/` 层必须保持零 Android 依赖**（当前已成立），这样计时、聚合、判定逻辑都能用 JVM 单测覆盖；新增业务规则先补 JVM 单测
 - 改完跑一遍 `assembleDebug` + `testDebugUnitTest` + `lintDebug` 再交付
 

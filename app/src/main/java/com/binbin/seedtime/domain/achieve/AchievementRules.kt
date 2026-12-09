@@ -1,10 +1,14 @@
 package com.binbin.seedtime.domain.achieve
 
-/** 成就定义 */
+/**
+ * 成就定义。
+ *
+ * **只持有业务字段**：`code` 作为稳定标识（同时是 `AchievementEntity` 主键），`target` 是解锁阈值。
+ * 标题与描述属于界面文案，在 `res/values/strings.xml`（`achievement_*`），
+ * 由 `util/AchievementText.kt` 按 code 映射——领域层因此保持零 Android 依赖。
+ */
 data class AchievementRule(
     val code: String,
-    val title: String,
-    val description: String,
     val target: Int
 )
 
@@ -23,13 +27,13 @@ data class AchievementInput(
 object AchievementRules {
 
     val ALL = listOf(
-        AchievementRule("streak_7", "七日不辍", "连续打卡 7 天", 7),
-        AchievementRule("streak_30", "月度坚持", "连续打卡 30 天", 30),
-        AchievementRule("hours_100", "百时沉淀", "累计专注 100 小时", 100),
-        AchievementRule("hours_10", "十小时起步", "累计专注 10 小时", 10),
-        AchievementRule("sessions_100", "百次专注", "完成 100 次专注", 100),
-        AchievementRule("subjects_5", "博学", "使用过 5 个不同科目", 5),
-        AchievementRule("dday_3", "三战定局", "设置 3 个重要考试节点", 3)
+        AchievementRule("streak_7", 7),
+        AchievementRule("streak_30", 30),
+        AchievementRule("hours_100", 100),
+        AchievementRule("hours_10", 10),
+        AchievementRule("sessions_100", 100),
+        AchievementRule("subjects_5", 5),
+        AchievementRule("dday_3", 3)
     )
 
     /** 计算每个成就的当前进度 */
