@@ -83,6 +83,14 @@
 
     <!-- 设置 -->
     <string name="settings_title">设置</string>
+    <string name="settings_appearance">外观</string>
+    <string name="theme_growth">生长绿</string>
+    <string name="theme_ocean">海蓝</string>
+    <string name="theme_blossom">樱粉</string>
+    <string name="theme_violet">紫罗兰</string>
+    <string name="theme_mode_system">跟随系统</string>
+    <string name="theme_mode_light">浅色</string>
+    <string name="theme_mode_dark">深色</string>
     <string name="settings_pomodoro">番茄</string>
     <string name="settings_focus_minutes">专注时长（分钟）</string>
     <string name="settings_short_break">短休息（分钟）</string>
@@ -132,8 +140,27 @@
     <string name="settings_tier_extreme_confirm">极限档会申请设备管理员并启用防卸载，确认切换？</string>
     <string name="settings_export_json">导出 JSON（可再导入）</string>
     <string name="settings_export_csv">导出 CSV 报表</string>
-    <string name="settings_no_network">本应用不联网，所有数据只存在这台设备上</string>
+    <string name="settings_no_network">数据只存这台设备，不收集、不上传；唯一的联网动作是检查更新</string>
     <string name="settings_version">版本 %1$s</string>
+
+    <!-- 检查更新 -->
+    <string name="settings_version_section">版本</string>
+    <string name="settings_check_update">检查更新</string>
+    <string name="settings_update_idle">未检查</string>
+    <string name="settings_update_checking">检查中…</string>
+    <string name="settings_update_latest">已是最新 v%1$s</string>
+    <string name="settings_update_available">发现新版本 v%1$s</string>
+    <string name="settings_update_failed_network">检查失败：连不上 GitHub</string>
+    <string name="settings_update_failed_response">检查失败：返回内容异常</string>
+    <string name="settings_update_failed_local">检查失败：本地版本号异常</string>
+    <string name="settings_update_auto">每天自动检查</string>
+    <string name="settings_update_auto_hint">默认关闭，打开后每天最多查一次</string>
+    <string name="settings_update_dialog_title">更新</string>
+    <string name="settings_update_from_to">当前 v%1$s → 最新 v%2$s</string>
+    <string name="settings_update_go_download">去下载</string>
+    <string name="settings_update_open_page">打开 Releases 页面</string>
+    <string name="settings_update_open_failed">打不开链接，请在浏览器里访问 GitHub</string>
+    <string name="settings_update_later">以后再说</string>
 
     <!-- 锁机配置 -->
     <string name="lock_config_title">锁机配置</string>
@@ -188,6 +215,10 @@
     <string name="notification_reminder_regression">断了 %1$d 天，今天续上吗</string>
     <string name="notification_reminder_dday">距离 %1$s 还有 %2$d 天</string>
     <string name="notification_achievement">解锁成就：%1$s</string>
+    <string name="notification_channel_update">版本更新</string>
+    <string name="notification_channel_update_desc">发现新版本时提醒（仅在打开「每天自动检查」后出现）</string>
+    <string name="notification_update_title">种时光有新版本</string>
+    <string name="notification_update_text">v%1$s 可以下载了，点开去更新</string>
 
     <!-- 白噪音 -->
     <string name="noise_title">白噪音</string>

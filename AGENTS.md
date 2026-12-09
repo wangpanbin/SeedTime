@@ -8,9 +8,9 @@
 - **构建**：Gradle 9.6.0 + AGP 9.5.0（Gradle KTS）；compileSdk 37、targetSdk 36、minSdk 24、Java 11 字节码
 - **结构**：单模块 `:app`，包名 `com.binbin.seedtime`
 - **架构**：分层 —— `domain/`（纯 Kotlin，不依赖 Android 框架）→ `data/`（Room + Repository）→ `ui/`（Compose）；`service/` 承载前台服务、无障碍服务、广播接收器、WorkManager
-- **核心约束**：**零联网**（不申请 INTERNET 权限）；专注记录用 SHA-256 哈希链防篡改；退出 PIN 用 PBKDF2-HMAC-SHA256 加盐哈希
+- **核心约束**：**唯一的联网行为是检查更新**（一次 GET GitHub Releases API，不携带任何用户数据、不做统计上报，且默认不自动检查）；专注记录用 SHA-256 哈希链防篡改；退出 PIN 用 PBKDF2-HMAC-SHA256 加盐哈希
 - **依赖管理**：版本统一在 `gradle/libs.versions.toml` 声明；仓库已配阿里云镜像，`FAIL_ON_PROJECT_REPOS` 生效
-- **仓库状态**：已 `git init`，远端 GitHub（wangpanbin/SeedTime），默认分支 `main`
+- **仓库状态**：已 `git init`，远端 GitHub（wangpanbin/SeedTime），默认分支 `main`；CI 在 `.github/workflows/`（PR 门禁 + tag 发版），发版手册见 `docs/release.md`
 
 ## 环境与工具链
 
@@ -34,7 +34,17 @@
 
 # 安装到设备
 .\gradlew.bat installDebug
+
+# 发版：推 tag 触发 CI 出签名 APK 并建 Release（详见 docs/release.md）
+git tag -a v1.0.1 -m "这一版改了什么"
+git push origin main; git push origin v1.0.1
+gh run watch
+
+# 本地指定版本号构建（CI 之外想验证版本号/覆盖安装）
+.\gradlew.bat assembleDebug "-Pseedtime.versionName=1.0.9"
 ```
+
+- **PowerShell 里 `-P...` 必须加引号**：`"-Pseedtime.versionName=1.0.9"`。不加引号会被 PowerShell 当成自己的参数吃掉 `-Pseedtime`，Gradle 只收到 `.versionName=1.0.9` 并报 `Task '.versionName=...' not found`
 
 - 仪器测试：`.\gradlew.bat connectedDebugAndroidTest`（**需真机或模拟器**，未接设备时无法运行）
 - 安装到设备：`.\gradlew.bat installDebug`（**需真机或模拟器**）
@@ -56,7 +66,7 @@ app/src/main/java/com/binbin/seedtime/
 │   ├── achieve/   # 成就规则
 │   ├── remind/    # 提醒规则
 │   └── quote/     # 励志语
-├── service/       # 前台计时服务、无障碍拦截服务、开机/时间变更广播、提醒 Worker、成就同步
+├── service/       # 前台计时服务、无障碍拦截服务、开机/时间变更广播、提醒 Worker、成就同步、更新检查 Worker
 ├── ui/            # Compose 页面（按功能分目录）、主题、导航
 ├── di/            # 手写依赖容器 ServiceLocator（刻意不引 Hilt/Koin）
 ├── audio/         # 白噪音播放
@@ -69,6 +79,7 @@ app/src/main/java/com/binbin/seedtime/
 - `docs/` —— 架构说明、锁机能力边界、权限与 ROM 引导、导出格式、**真机手动验收脚本**
 - `docs/agents/` —— 工程技能配置：issue tracker、triage 标签表、domain 文档消费规则
 - `docs/adr/` —— 架构决策记录（ADR），由 `/domain-modeling` 增量创建
+- `.github/workflows/` —— CI 门禁（`ci.yml`）与发版（`release.yml`）；改 workflow 后先在临时分支 `workflow_dispatch` 试跑，别直接打 tag
 - `tools/` —— 本机辅助脚本：数据库查询、界面截图、素材生成、`gen_release_keystore.py`（生成 release keystore 并写 `local.properties`）
 
 ## 代码风格
@@ -76,30 +87,41 @@ app/src/main/java/com/binbin/seedtime/
 - Kotlin 官方风格（`kotlin.code.style=official`），4 空格缩进，IDE code scheme 为 `KOTLIN_OFFICIAL`
 - **注释与文档注释用中文**，与现有代码保持一致
 - 界面文案一律进 `res/values/strings.xml`，不在代码里写死中文
-- 主题色收敛为**单一主色** `#3FBF7F`（`ui/theme/Color.kt`），其余为中性灰阶；深色主题是唯一形态，不做动态取色
+- 外观是**可切换矩阵**：4 个主题（生长绿 / 海蓝 / 樱粉 / 紫罗兰）× 明暗三态（跟随系统 / 浅色 / 深色）；锁机全屏页固定深色，只跟随强调色
+- 全部色值集中在 `ui/theme/Palette.kt`（**纯 Kotlin，不 import Compose/Android**，Compose 层与无障碍服务共用）；`ui/theme/Color.kt` 只是 14 个 `@Composable` 只读属性。不做动态取色（wallpaper 取色会让主题矩阵失去唯一事实源）
+- **改色值必须让 `ThemePaletteTest` 的 WCAG 对比度断言保持全绿**（4 主题 × 明暗 2 = 8 套全覆盖）
 - 界面坚持「少字」：功能说明写进 `docs/`，界面上只留结论与状态
 - 依赖必须先进 `libs.versions.toml`，不要在模块内自加仓库
 - **不要在静态字段里持有 Context 或服务实例**：无障碍服务曾用 `companion object` 强引用自身（服务→overlay View→Context），lint 报 `StaticFieldLeak`；现改用 `WeakReference`，见 `service/LockAccessibilityService.kt`
 
 ## 测试
 
-- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，73 个用例，均在 `app/src/test/`）
+- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，99 个用例 / 12 个测试类，均在 `app/src/test/`；其中 `ui/theme/ThemePaletteTest` 是纯 JVM 的 WCAG 对比度护栏，`domain/update/VersionRulesTest`、`domain/update/ReleasePayloadTest` 是版本比较与 GitHub JSON 解析的护栏，都不依赖 Android 运行时）
 - 仪器测试：`.\gradlew.bat connectedDebugAndroidTest`（`app/src/androidTest/` 目前只有默认模板用例，没有 Compose UI 测试）
-- Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 47 条，均非阻塞项：资源未使用 29、依赖可升级 6、Compose 装箱 4 等；`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
+- Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 44 条，均非阻塞项：资源未使用 29、依赖可升级 7、UseKtx 2、InlinedApi 2、OldTargetApi / RedundantLabel / UnusedAttribute / ObsoleteLintCustomCheck 各 1；`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
 - **`domain/` 层必须保持零 Android 依赖**（当前已成立），这样计时、聚合、判定逻辑都能用 JVM 单测覆盖；新增业务规则先补 JVM 单测
 - 改完跑一遍 `assembleDebug` + `testDebugUnitTest` + `lintDebug` 再交付
 
 ## 发布签名
 
-- release 签名配置在 `app/build.gradle.kts` 的 `signingConfigs` / `buildTypes.release`；凭据从 `local.properties` 读取，键名 `seedtime.release.storeFile` / `storePassword` / `keyAlias` / `keyPassword`
+- release 签名配置在 `app/build.gradle.kts` 的 `signingConfigs` / `buildTypes.release`；凭据读取顺序为**环境变量 → `-P` 属性 → `local.properties`**（`SEEDTIME_RELEASE_STORE_FILE` / `STORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`，也支持 `-Pseedtime.release.*`，最后才是 `local.properties` 的 `seedtime.release.*` 键）
+- **CI 用环境变量传口令**：这样口令不会出现在进程参数与构建日志里；GitHub Secrets 有 `SIGNING_KEYSTORE_BASE64` / `SIGNING_STORE_PASSWORD` / `SIGNING_KEY_ALIAS` / `SIGNING_KEY_PASSWORD` 四个，配置命令见 `docs/release.md`
 - `local.properties` 与 keystore 文件（`app/seedtime-release.jks`、`*.jks`、`*.keystore`）都已在 `.gitignore` 中忽略；**密钥文件与口令都不得进入版本库，也不得写进 `app/build.gradle.kts`**
 - 凭据缺失时 release 仍会构建，但产物未签名并打印警告；本机 keystore 用 `keytool -genkeypair -keystore app/seedtime-release.jks -alias seedtime-release` 生成（口令随机生成后写入 `local.properties`）
 - 校验签名：`D:\dev\sdk\build-tools\36.0.0\apksigner.bat verify --print-certs app\build\outputs\apk\release\app-release.apk`
 - debug 变体仍用默认 debug 签名，不受影响
 
+## CI/CD 与发布
+
+- 两条工作流：`ci.yml`（push main / PR / 手动：`assembleDebug` + `testDebugUnitTest` + `lintDebug`，0 error 门槛）、`release.yml`（推 `v*.*.*` tag：签名 + 指纹校验 + 建 Release）
+- 版本号单一事实源是 **git tag**：`versionName` 取 tag，`versionCode = major*10000 + minor*100 + patch`（`v1.0.1` → `10001`）。本地不传属性时默认 `1.0.0` / `10000`
+- `release.yml` 有两道闸门：**versionCode 必须严格大于上一个 tag**（否则装不上）、**4 个签名 secret 必须齐备**（否则会静默发出未签名包）
+- 签名证书指纹可用仓库 Variable `EXPECTED_CERT_SHA256` 钉死；首次发版日志里会打印实际值
+- 完整发版流程、`gh secret set` 命令、排错表见 **`docs/release.md`**
+
 ## 安全红线
 
-- **不得新增 INTERNET / ACCESS_NETWORK_STATE 权限** —— 本应用零联网是产品硬约束，不是可选项
+- **不得新增第二条联网路径** —— 当前 `INTERNET` 权限只为「检查更新」而存在：`data/repo/UpdateRepository.kt` 里那一次 GET `api.github.com`，不携带任何用户数据、不做统计上报、默认不自动检查。新增任何其它网络请求（广告、统计、云同步、远程配置）都属于破线，需先改本文件与 `docs/release.md`
 - **不得新增 QUERY_ALL_PACKAGES** —— 白名单选择器用 `<queries>` 的 LAUNCHER 意图枚举桌面应用
 - **不得申请 SYSTEM_ALERT_WINDOW** —— 锁机覆盖层走无障碍服务的 `TYPE_ACCESSIBILITY_OVERLAY`
 - PIN 只存 PBKDF2 派生结果与随机盐，不存明文；比较用常数时间比较（`PinHasher.constantTimeEquals`）

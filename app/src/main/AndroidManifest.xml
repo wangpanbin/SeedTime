@@ -3,13 +3,18 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-        权限策略（Plan 硬约束）：
-        - 不申请 INTERNET / ACCESS_NETWORK_STATE：本应用零联网。
+        权限策略：
+        - INTERNET：本应用唯一的联网行为是「检查更新」——一次 GET 请求 GitHub
+          Releases API 判断有没有新版本。不携带任何用户数据、不做统计上报，
+          且默认不自动检查（需用户在设置里打开开关）。除此之外全程离线。
         - 不申请 QUERY_ALL_PACKAGES：白名单选择器用 <queries> 的 LAUNCHER 意图
           即可枚举全部桌面应用，避免触发应用商店的敏感权限审核。
         - 不申请 SYSTEM_ALERT_WINDOW：锁机覆盖层走无障碍服务的
           TYPE_ACCESSIBILITY_OVERLAY，不需要悬浮窗权限，也不受后台启动限制。
+        - 不申请 REQUEST_INSTALL_PACKAGES：查到新版本只打开浏览器的下载页，
+          下载与安装都交给系统浏览器与系统安装器，App 不自己装包。
     -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

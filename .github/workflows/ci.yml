@@ -1,0 +1,70 @@
+name: CI
+
+# 门禁：主线推送、PR、以及手动触发（临时分支上验证工作流本身）。
+# 发版 tag 由 release.yml 负责，这里显式忽略，避免同一个 commit 跑两遍。
+on:
+  push:
+    branches: [main]
+    tags-ignore: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 构建 + 单测 + Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # 仓库里 gradlew 提交时是 100644，Linux runner 上直接 ./gradlew 会 permission denied
+      - name: 让 gradlew 可执行
+        run: chmod +x gradlew
+
+      # 工具链版本由 gradle/gradle-daemon-jvm.properties 钉死为 25：
+      # 这里装同一个大版本，Gradle 通过 JAVA_HOME 自动探测到它。
+      - name: 安装 JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: 安装 Android SDK 命令行工具
+        uses: android-actions/setup-android@v3
+
+      # 本机装的是 android-37.0 与 build-tools 36.0.0；两种平台命名都试一次，防止 SDK 包名变更
+      - name: 安装 SDK 平台与构建工具
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null \
+            || sdkmanager --install "platforms;android-37" "build-tools;36.0.0" > /dev/null
+          sdkmanager --list_installed | grep -E 'platforms|build-tools' || true
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      # gradle.properties 里的 installations.paths 指向本机 D:/ 路径，CI 上不存在；
+      # 只用 -D 追加 JAVA_HOME 指向的真实 JDK 25（命令行覆盖优先于 properties）。
+      - name: 构建 + 单测 + Lint
+        run: >
+          ./gradlew assembleDebug testDebugUnitTest lintDebug --stacktrace
+          -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+
+      - name: 上传报告（失败时）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/**
+            app/build/test-results/**
+          if-no-files-found: ignore

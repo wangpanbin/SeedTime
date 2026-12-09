@@ -9,14 +9,25 @@
 | `POST_NOTIFICATIONS` | 计时通知 + 四类提醒 + 成就通知 | 计时仍在跑，但看不到通知、收不到提醒 |
 | `RECEIVE_BOOT_COMPLETED` | 重启后恢复锁机会话 | 重启后锁机丢失 |
 | `VIBRATE` | 紧急退出失败反馈 | 无 |
+| `INTERNET` | **仅为「检查更新」**：一次 GET `api.github.com/.../releases/latest` | 检查更新失败（其余功能不受影响） |
 
 **没有**声明的权限（刻意）：
 
-- `INTERNET` / `ACCESS_NETWORK_STATE` —— 本应用零联网，数据只在本机。
+- `ACCESS_NETWORK_STATE` —— 不需要知道网络状态：连不上就归为「检查失败」，不区分原因。
+- `REQUEST_INSTALL_PACKAGES` —— 查到新版本只打开浏览器的下载页，安装交给系统安装器。
 - `QUERY_ALL_PACKAGES` —— 白名单选择器用 `<queries>` 的 LAUNCHER 意图枚举桌面应用即可。
 - `SYSTEM_ALERT_WINDOW` —— 覆盖层用 `TYPE_ACCESSIBILITY_OVERLAY`，无需悬浮窗权限。
 - `PACKAGE_USAGE_STATS` —— 未实现 UsageStats 轮询路线，故不申请。
 - `SCHEDULE_EXACT_ALARM` —— 提醒走 WorkManager 周期任务，不做精确闹钟。
+
+## 1.5 关于「唯一联网行为」
+
+`INTERNET` 权限只服务于「设置 → 版本 → 检查更新」：
+
+- 请求地址固定为 `https://api.github.com/repos/wangpanbin/SeedTime/releases/latest`，不带任何参数与用户标识。
+- 默认**不自动检查**：用户自己点，或自己打开「每天自动检查」开关（WorkManager 一天最多一次）。
+- 检查结果只在本机使用，不上报、不统计、不写日志到远端。
+- 失败（无网络 / 超时 / 非 200 / 返回异常）一律提示「检查失败」，并给一个「打开 Releases 页面」的兜底按钮。
 
 ## 2. 用户必须自己开启的三件事
 

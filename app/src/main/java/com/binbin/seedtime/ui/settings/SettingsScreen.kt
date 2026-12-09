@@ -6,7 +6,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +18,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -38,8 +43,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -48,20 +58,32 @@ import com.binbin.seedtime.audio.WhiteNoisePlayer
 import com.binbin.seedtime.data.export.DataExporter
 import com.binbin.seedtime.data.export.DataImporter
 import com.binbin.seedtime.data.repo.LockTier
+import com.binbin.seedtime.data.repo.ThemePrefs
+import com.binbin.seedtime.data.repo.UpdateFailure
+import com.binbin.seedtime.data.repo.UpdateRepository
+import com.binbin.seedtime.data.repo.UpdateResult
+import com.binbin.seedtime.domain.update.ReleaseParser
+import com.binbin.seedtime.domain.update.ReleasePayload
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.service.achievement.AchievementSync
 import com.binbin.seedtime.service.reminder.ReminderScheduler
+import com.binbin.seedtime.service.update.UpdateCheckScheduler
 import com.binbin.seedtime.ui.components.NumberStepper
 import com.binbin.seedtime.ui.components.PageHeader
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.SettingRow
-import com.binbin.seedtime.ui.theme.GrowthGreen
-import com.binbin.seedtime.ui.theme.GrowthGreenInk
-import com.binbin.seedtime.ui.theme.NightBg
-import com.binbin.seedtime.ui.theme.NightSurface
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.AccentInk
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.LocalPalette
+import com.binbin.seedtime.ui.theme.Outline
+import com.binbin.seedtime.ui.theme.SeedPalettes
+import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
+import com.binbin.seedtime.ui.theme.ThemeId
+import com.binbin.seedtime.ui.theme.ThemeMode
 import com.binbin.seedtime.ui.theme.WarnAmber
 import com.binbin.seedtime.util.PinHasher
 import kotlinx.coroutines.Dispatchers
@@ -115,6 +137,14 @@ fun SettingsScreen(
     val quietStart by settings.quietStartMinute.collectAsState(initial = 23 * 60)
     val quietEnd by settings.quietEndMinute.collectAsState(initial = 7 * 60)
     val exportEncrypt by settings.exportEncrypt.collectAsState(initial = false)
+    val autoUpdate by settings.updateAutoCheck.collectAsState(initial = false)
+
+    // 外观：初值取启动缓存，避免设置页自己先闪一下默认色
+    val themeCache = remember { ThemePrefs.read(context) }
+    val themeIdKey by settings.themeId.collectAsState(initial = themeCache.themeId.key)
+    val themeModeKey by settings.themeMode.collectAsState(initial = themeCache.mode.key)
+    val currentTheme = ThemeId.from(themeIdKey)
+    val currentMode = ThemeMode.from(themeModeKey)
 
     var pinConfigured by remember { mutableStateOf(false) }
     var showTierDialog by remember { mutableStateOf(false) }
@@ -128,6 +158,9 @@ fun SettingsScreen(
     var pendingExportPassword by remember { mutableStateOf<String?>(null) }
     var noisePlaying by remember { mutableStateOf(WhiteNoisePlayer.isPlaying()) }
     var noisePreset by remember { mutableStateOf(WhiteNoisePlayer.current ?: WhiteNoisePlayer.Preset.RAIN) }
+    var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     LaunchedEffect(Unit) {
         val (_, hash) = settings.currentEscapePin()
@@ -136,6 +169,28 @@ fun SettingsScreen(
 
     fun toast(message: String) {
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
+    // ---- 检查更新（本应用唯一联网行为：一次 GET，不携带任何用户数据）----
+
+    fun openUrl(url: String) {
+        runCatching { uriHandler.openUri(url) }
+            .onFailure { toast(context.getString(R.string.settings_update_open_failed)) }
+    }
+
+    fun runUpdateCheck() {
+        if (updateState is UpdateUiState.Checking) return
+        updateState = UpdateUiState.Checking
+        scope.launch {
+            updateState = when (val result = ServiceLocator.update(context).check()) {
+                is UpdateResult.UpToDate -> UpdateUiState.UpToDate(result.latest)
+                is UpdateResult.Available -> UpdateUiState.Available(result.current, result.payload)
+                is UpdateResult.Failed -> UpdateUiState.Failed(result.reason)
+            }
+            settings.setLastUpdateCheckAt(System.currentTimeMillis())
+            // 只有「有新版本」与「检查失败」值得打断用户；已是最新就只改副标题
+            showUpdateDialog = updateState is UpdateUiState.Available || updateState is UpdateUiState.Failed
+        }
     }
 
     // ---- 导出 / 导入 ----
@@ -220,13 +275,48 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NightBg)
+            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
             .padding(bottom = 28.dp)
     ) {
         PageHeader(title = stringResource(R.string.settings_title), onBack = { })
+
+        // ---- 外观 ----
+        SectionCard(title = stringResource(R.string.settings_appearance)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                ThemeId.entries.forEach { id ->
+                    ThemeSwatch(
+                        themeId = id,
+                        selected = id == currentTheme,
+                        onClick = { scope.launch { settings.setThemeId(id) } }
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = mode == currentMode,
+                        onClick = { scope.launch { settings.setThemeMode(mode) } },
+                        label = { Text(themeModeLabel(mode)) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Accent,
+                            selectedLabelColor = AccentInk,
+                            labelColor = TextSecondary
+                        )
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         // ---- 番茄 ----
         SectionCard(title = stringResource(R.string.settings_pomodoro)) {
@@ -432,8 +522,8 @@ fun SettingsScreen(
                         },
                         label = { Text(noisePresetLabel(preset)) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = GrowthGreen,
-                            selectedLabelColor = GrowthGreenInk,
+                            selectedContainerColor = Accent,
+                            selectedLabelColor = AccentInk,
                             labelColor = TextSecondary
                         )
                     )
@@ -491,6 +581,32 @@ fun SettingsScreen(
             SettingRow(
                 title = stringResource(R.string.settings_clear),
                 onClick = { showClearDialog = true }
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 版本 ----
+        SectionCard(title = stringResource(R.string.settings_version_section)) {
+            SettingRow(
+                title = stringResource(R.string.settings_check_update),
+                subtitle = updateSubtitle(updateState),
+                onClick = { runUpdateCheck() }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_update_auto),
+                subtitle = stringResource(R.string.settings_update_auto_hint),
+                trailing = {
+                    Switch(
+                        checked = autoUpdate,
+                        onCheckedChange = { value ->
+                            scope.launch {
+                                settings.setUpdateAutoCheck(value)
+                                UpdateCheckScheduler.setEnabled(context, value)
+                            }
+                        }
+                    )
+                }
             )
         }
 
@@ -578,7 +694,7 @@ fun SettingsScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
-            containerColor = NightSurface,
+            containerColor = Surface,
             title = {
                 Text(
                     text = stringResource(R.string.settings_clear_confirm),
@@ -607,6 +723,30 @@ fun SettingsScreen(
             }
         )
     }
+
+    if (showUpdateDialog) {
+        val state = updateState
+        if (state is UpdateUiState.Available) {
+            UpdateAvailableDialog(
+                current = state.current,
+                payload = state.payload,
+                onDismiss = { showUpdateDialog = false },
+                onOpen = { url ->
+                    showUpdateDialog = false
+                    openUrl(url)
+                }
+            )
+        } else if (state is UpdateUiState.Failed) {
+            UpdateFailedDialog(
+                reason = state.reason,
+                onDismiss = { showUpdateDialog = false },
+                onOpenPage = {
+                    showUpdateDialog = false
+                    openUrl(ReleaseParser.RELEASES_PAGE)
+                }
+            )
+        }
+    }
 }
 
 // ---- 对话框实现 ----
@@ -621,7 +761,7 @@ private fun TierDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NightSurface,
+        containerColor = Surface,
         title = {
             Text(
                 text = stringResource(R.string.settings_lock_tier),
@@ -688,7 +828,7 @@ private fun PinSettingDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NightSurface,
+        containerColor = Surface,
         title = {
             Text(
                 text = stringResource(R.string.settings_escape_pin_dialog),
@@ -735,7 +875,7 @@ private fun OneTapDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NightSurface,
+        containerColor = Surface,
         title = {
             Text(
                 text = stringResource(R.string.home_one_tap_title),
@@ -771,7 +911,7 @@ private fun PasswordDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NightSurface,
+        containerColor = Surface,
         title = {
             Text(
                 text = stringResource(R.string.settings_password),
@@ -803,6 +943,51 @@ private fun PasswordDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
 
 // ---- 工具函数 ----
 
+/**
+ * 主题色卡：一个圆点，点一下即生效。
+ *
+ * 不用 FilterChip 承载色点：选中态的容器色就是强调色，和色点撞色后看不出来，
+ * 所以改成「圆点 + 描边」表达选中。色点取的是**当前明暗**下该主题的强调色，所见即所选。
+ */
+@Composable
+private fun ThemeSwatch(themeId: ThemeId, selected: Boolean, onClick: () -> Unit) {
+    val dark = LocalPalette.current.dark
+    val color = Color(SeedPalettes.of(themeId, dark).accent)
+    val name = themeName(themeId)
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(
+                width = if (selected) 3.dp else 1.dp,
+                color = if (selected) TextPrimary else Outline,
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = name }
+    )
+}
+
+@Composable
+private fun themeName(id: ThemeId): String = stringResource(
+    when (id) {
+        ThemeId.GROWTH -> R.string.theme_growth
+        ThemeId.OCEAN -> R.string.theme_ocean
+        ThemeId.BLOSSOM -> R.string.theme_blossom
+        ThemeId.VIOLET -> R.string.theme_violet
+    }
+)
+
+@Composable
+private fun themeModeLabel(mode: ThemeMode): String = stringResource(
+    when (mode) {
+        ThemeMode.SYSTEM -> R.string.theme_mode_system
+        ThemeMode.LIGHT -> R.string.theme_mode_light
+        ThemeMode.DARK -> R.string.theme_mode_dark
+    }
+)
+
 @Composable
 private fun noisePresetLabel(preset: WhiteNoisePlayer.Preset): String = when (preset) {
     WhiteNoisePlayer.Preset.RAIN -> stringResource(R.string.noise_rain)
@@ -821,9 +1006,7 @@ private fun fileName(extension: String): String {
     return "seedtime-$stamp.$extension"
 }
 
-private fun versionName(context: Context): String = runCatching {
-    context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
-}.getOrDefault("1.0")
+private fun versionName(context: Context): String = UpdateRepository.currentVersionName(context)
 
 private fun writeText(context: Context, uri: Uri, text: String): Boolean =
     runCatching {
@@ -831,3 +1014,116 @@ private fun writeText(context: Context, uri: Uri, text: String): Boolean =
             out.write(text.toByteArray(Charsets.UTF_8))
         } != null
     }.getOrDefault(false)
+
+// ---- 检查更新：状态与对话框 ----
+
+private sealed interface UpdateUiState {
+    data object Idle : UpdateUiState
+    data object Checking : UpdateUiState
+    data class UpToDate(val latest: String) : UpdateUiState
+    data class Available(val current: String, val payload: ReleasePayload) : UpdateUiState
+    data class Failed(val reason: UpdateFailure) : UpdateUiState
+}
+
+@Composable
+private fun updateSubtitle(state: UpdateUiState): String = when (state) {
+    is UpdateUiState.Idle -> stringResource(R.string.settings_update_idle)
+    is UpdateUiState.Checking -> stringResource(R.string.settings_update_checking)
+    is UpdateUiState.UpToDate -> stringResource(R.string.settings_update_latest, state.latest)
+    is UpdateUiState.Available -> stringResource(R.string.settings_update_available, state.payload.version)
+    is UpdateUiState.Failed -> failureText(state.reason)
+}
+
+@Composable
+private fun failureText(reason: UpdateFailure): String = when (reason) {
+    UpdateFailure.NETWORK -> stringResource(R.string.settings_update_failed_network)
+    UpdateFailure.RESPONSE -> stringResource(R.string.settings_update_failed_response)
+    UpdateFailure.LOCAL_VERSION -> stringResource(R.string.settings_update_failed_local)
+}
+
+/** 有新版本：只给版本号、一句说明和「去下载」，下载与安装交给系统浏览器 */
+@Composable
+private fun UpdateAvailableDialog(
+    current: String,
+    payload: ReleasePayload,
+    onDismiss: () -> Unit,
+    onOpen: (String) -> Unit
+) {
+    val url = payload.apkUrl ?: payload.htmlUrl ?: ReleaseParser.RELEASES_PAGE
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_update_dialog_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = stringResource(R.string.settings_update_from_to, current, payload.version),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = TextPrimary
+                )
+                val notes = payload.notes
+                if (!notes.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = notes.take(200),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onOpen(url) }) {
+                Text(stringResource(R.string.settings_update_go_download))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_update_later))
+            }
+        }
+    )
+}
+
+/** 检查失败：说明原因，并给一条「用自己的浏览器去打开」的兜底路 */
+@Composable
+private fun UpdateFailedDialog(
+    reason: UpdateFailure,
+    onDismiss: () -> Unit,
+    onOpenPage: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface,
+        title = {
+            Text(
+                text = stringResource(R.string.settings_update_dialog_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary
+            )
+        },
+        text = {
+            Text(
+                text = failureText(reason),
+                style = MaterialTheme.typography.bodyLarge,
+                color = TextPrimary
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onOpenPage) {
+                Text(stringResource(R.string.settings_update_open_page))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_update_later))
+            }
+        }
+    )
+}

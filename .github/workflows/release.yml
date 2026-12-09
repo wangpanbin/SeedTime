@@ -1,0 +1,223 @@
+name: Release
+
+# 推 v*.*.* tag 触发：签名 release APK → 校验签名指纹 → 建 GitHub Release。
+# 版本号来源就是 tag 本身：workflow 把 tag 拆成 versionName 交给 Gradle 反算 versionCode，
+# 因此仓库里没有第二处需要改的版本号。
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # 期望的签名证书 SHA-256（可在首次发布后从日志里抄出来，写成仓库 Variable）。
+  # 留空 = 只打印不校验；填上 = 指纹不符直接 fail，挡住「错用别的 key 发版」。
+  EXPECTED_CERT_SHA256: ${{ vars.EXPECTED_CERT_SHA256 }}
+
+jobs:
+  release:
+    name: 签名并发布
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # 需要完整 tag 历史，用来做 versionCode 单调性检查
+          fetch-depth: 0
+
+      - name: 让 gradlew 可执行
+        run: chmod +x gradlew
+
+      - name: 安装 JDK 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: 安装 Android SDK 命令行工具
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 SDK 平台与构建工具
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null \
+            || sdkmanager --install "platforms;android-37" "build-tools;36.0.0" > /dev/null
+
+      - name: 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      # ---- 闸门 1：版本号与单调性 ----
+      # 版本号不递增的包装不上（INSTALL_FAILED_VERSION_DOWNGRADE），发出去就是废包，
+      # 所以在花二十分钟构建之前先拦住。
+      - name: 解析版本号并检查单调性
+        id: version
+        run: |
+          set -euo pipefail
+
+          version_code() {
+            local raw="${1#v}"
+            raw="${raw%%-*}"
+            local major minor patch
+            IFS='.' read -r major minor patch <<< "$raw"
+            [[ "$major" =~ ^[0-9]+$ && "$minor" =~ ^[0-9]+$ && "$patch" =~ ^[0-9]+$ ]] || return 1
+            echo $(( major * 10000 + minor * 100 + patch ))
+          }
+
+          VERSION="${GITHUB_REF_NAME#v}"
+          CODE=$(version_code "$VERSION") || {
+            echo "::error::tag 必须是 vX.Y.Z 形式，实际为 ${GITHUB_REF_NAME}"
+            exit 1
+          }
+
+          PREV_TAG=$(git tag --list 'v*.*.*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -n1 || true)
+          if [ -n "$PREV_TAG" ]; then
+            PREV_CODE=$(version_code "$PREV_TAG") || PREV_CODE=0
+            echo "上一个 tag：${PREV_TAG}（versionCode ${PREV_CODE}），本次 ${GITHUB_REF_NAME}（versionCode ${CODE}）"
+            if [ "$CODE" -le "$PREV_CODE" ]; then
+              echo "::error::versionCode 未递增：${CODE} 必须大于 ${PREV_CODE}"
+              exit 1
+            fi
+          fi
+
+          PRERELEASE="no"
+          case "$VERSION" in
+            *-*) PRERELEASE="yes" ;;
+          esac
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+      # ---- 闸门 2：密钥齐备 ----
+      # 凭据缺失时 Gradle 只打 warning、产出未签名 APK，发布流程会在不知不觉中发废包。
+      - name: 检查签名密钥是否配置
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for pair in "SIGNING_KEYSTORE_BASE64:$KEYSTORE_BASE64" \
+                      "SIGNING_STORE_PASSWORD:$STORE_PASSWORD" \
+                      "SIGNING_KEY_ALIAS:$KEY_ALIAS" \
+                      "SIGNING_KEY_PASSWORD:$KEY_PASSWORD"; do
+            name="${pair%%:*}"
+            value="${pair#*:}"
+            if [ -z "$value" ]; then
+              echo "::error::缺少 secret ${name}（见 docs/release.md）"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
+      - name: 解码 keystore 到临时目录
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYSTORE_PATH="$RUNNER_TEMP/seedtime-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH" || { echo "::error::keystore 解码后为空"; exit 1; }
+          echo "SEEDTIME_RELEASE_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      # 口令只走环境变量：不进命令行、不进日志
+      - name: 构建签名 release APK
+        env:
+          SEEDTIME_RELEASE_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SEEDTIME_RELEASE_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SEEDTIME_RELEASE_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: >
+          ./gradlew assembleRelease --stacktrace
+          -Pseedtime.versionName=${{ steps.version.outputs.version }}
+          -Dorg.gradle.java.installations.paths="$JAVA_HOME"
+
+      - name: 校验签名并断言证书指纹
+        id: verify
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "::error::没有生成已签名 APK（app-release.apk）：签名配置可能没生效"
+            exit 1
+          fi
+
+          APKSIGNER=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/*/apksigner | sort -V | tail -n1)
+          "$APKSIGNER" verify --print-certs "$APK"
+
+          ACTUAL=$("$APKSIGNER" verify --print-certs "$APK" \
+            | grep -i 'certificate SHA-256 digest' | head -n1 | sed 's/.*digest: *//' | tr -d ':' | tr 'A-F' 'a-f')
+          echo "actual_cert_sha256=${ACTUAL}" >> "$GITHUB_OUTPUT"
+
+          if [ -z "${EXPECTED_CERT_SHA256}" ]; then
+            echo "::warning::未设置 vars.EXPECTED_CERT_SHA256，本次跳过指纹断言；请把 ${ACTUAL} 写进仓库 Variable"
+          else
+            EXPECTED=$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':' | tr 'A-F' 'a-f')
+            if [ "$ACTUAL" != "$EXPECTED" ]; then
+              echo "::error::签名证书指纹不符：实际 ${ACTUAL}，期望 ${EXPECTED}"
+              exit 1
+            fi
+            echo "签名证书指纹一致：${ACTUAL}"
+          fi
+
+      - name: 组装 Release 资产与说明
+        id: asset
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          APK="app/build/outputs/apk/release/app-release.apk"
+          ASSET="SeedTime-v${VERSION}.apk"
+          cp "$APK" "$ASSET"
+          SHA=$(sha256sum "$ASSET" | awk '{print $1}')
+
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          TAG_MESSAGE=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
+          {
+            echo "## 种时光 v${VERSION}"
+            echo
+            if [ -n "$TAG_MESSAGE" ]; then
+              printf '%s\n' "$TAG_MESSAGE"
+              echo
+            fi
+            echo "| 项 | 值 |"
+            echo "| --- | --- |"
+            echo "| versionName | \`${VERSION}\` |"
+            echo "| versionCode | \`${{ steps.version.outputs.code }}\` |"
+            echo "| 签名证书 SHA-256 | \`${{ steps.verify.outputs.actual_cert_sha256 }}\` |"
+            echo "| APK SHA-256 | \`${SHA}\` |"
+            echo
+            echo "安装：下载 \`${ASSET}\` 直接覆盖安装即可，不需要卸载，数据保留。"
+          } > "$NOTES"
+
+          echo "asset=${ASSET}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: 创建 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          ASSET="${{ steps.asset.outputs.asset }}"
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          FLAGS=(--title "种时光 v${{ steps.version.outputs.version }}" --notes-file "$NOTES")
+          if [ "$PRERELEASE" = "yes" ]; then
+            FLAGS+=(--prerelease)
+          else
+            FLAGS+=(--latest)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${ASSET}#${ASSET}" "${FLAGS[@]}"
+          gh release view "$GITHUB_REF_NAME" --json tagName,url,assets
+
+      - name: 清理临时 keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/seedtime-release.jks"
