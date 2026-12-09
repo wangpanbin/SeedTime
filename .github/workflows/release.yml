@@ -40,15 +40,16 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - name: 安装 Android SDK 命令行工具
-        uses: android-actions/setup-android@v3
-
-      - name: 安装 SDK 平台与构建工具
+      - name: 安装 Android SDK 平台与构建工具
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null \
-            || sdkmanager --install "platforms;android-37" "build-tools;36.0.0" > /dev/null
+          # 用 runner 自带的 cmdline-tools（不用 setup-android：它钉的旧版 sdkmanager 会 exit 1）
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          "$SDKMANAGER" --version
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null \
+            || "$SDKMANAGER" --install "platforms;android-37" "build-tools;36.0.0" > /dev/null
 
       - name: 配置 Gradle 缓存
         uses: gradle/actions/setup-gradle@v4
