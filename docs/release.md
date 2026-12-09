@@ -123,6 +123,8 @@ gh variable set EXPECTED_CERT_SHA256 --body "82288ddbf6d98535b6b8bffb536ddaa2023
 | `Could not resolve …` / `Could not find platforms;android-37` | SDK 包名变更；workflow 已同时尝试 `android-37.0` 与 `android-37`，若两者都没有就手动 `sdkmanager --list | grep platforms` 再看 |
 | `No matching toolchains found … languageVersion=25` | setup-java 没跑成功；workflow 里已用 `-Dorg.gradle.java.installations.paths="$JAVA_HOME"` 兜底，仍失败就检查 `gradle/gradle-daemon-jvm.properties` 与 setup-java 的 `java-version` 是否一致 |
 | `permission denied: ./gradlew` | 忘了 `chmod +x gradlew`（仓库里提交的是 100644） |
+| `Plugin [id: 'com.google.devtools.ksp', …] was not found in any of the following sources` | runner 在境外时阿里云镜像的响应会让 Gradle 插件解析直接判失败。两条 workflow 已统一设 `SEEDTIME_NO_MIRROR=1`（`settings.gradle.kts` 里据此不挂镜像，直接走 `google()` / `mavenCentral()` / plugin portal）；本地不设这个变量，继续用镜像 |
+| `sdkmanager … --licenses` 以 exit 1 结束 | 旧版 cmdline-tools 的问题；已在 workflow 里改为直接用 runner 自带的 `cmdline-tools/latest/bin/sdkmanager`，不再用 `android-actions/setup-android` |
 | CI 里 Gradle 很慢 | 仓库优先走阿里云镜像，境外 runner 命中率低；开着 `gradle/actions/setup-gradle` 缓存，第二次起明显变快 |
 
 ## 应用内检查更新（实现要点）

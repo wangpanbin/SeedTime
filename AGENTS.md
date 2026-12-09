@@ -9,7 +9,7 @@
 - **结构**：单模块 `:app`，包名 `com.binbin.seedtime`
 - **架构**：分层 —— `domain/`（纯 Kotlin，不依赖 Android 框架）→ `data/`（Room + Repository）→ `ui/`（Compose）；`service/` 承载前台服务、无障碍服务、广播接收器、WorkManager
 - **核心约束**：**唯一的联网行为是检查更新**（一次 GET GitHub Releases API，不携带任何用户数据、不做统计上报，且默认不自动检查）；专注记录用 SHA-256 哈希链防篡改；退出 PIN 用 PBKDF2-HMAC-SHA256 加盐哈希
-- **依赖管理**：版本统一在 `gradle/libs.versions.toml` 声明；仓库已配阿里云镜像，`FAIL_ON_PROJECT_REPOS` 生效
+- **依赖管理**：版本统一在 `gradle/libs.versions.toml` 声明；仓库已配阿里云镜像（国内本地默认走），`FAIL_ON_PROJECT_REPOS` 生效。**CI 用 `SEEDTIME_NO_MIRROR=1` 关掉镜像直连官方源**——境外 runner 上阿里云镜像会让 Gradle 插件解析直接失败（KSP marker 在官方源都存在，却报 `not found in any of the following sources`）
 - **仓库状态**：已 `git init`，远端 GitHub（wangpanbin/SeedTime），默认分支 `main`；CI 在 `.github/workflows/`（PR 门禁 + tag 发版），发版手册见 `docs/release.md`
 
 ## 环境与工具链
