@@ -2,9 +2,14 @@ package com.binbin.seedtime.data.export
 
 import com.binbin.seedtime.data.db.AchievementEntity
 import com.binbin.seedtime.data.db.DdayEntity
+import com.binbin.seedtime.data.db.InboxItemEntity
+import com.binbin.seedtime.data.db.ProjectEntity
 import com.binbin.seedtime.data.db.SessionEntity
 import com.binbin.seedtime.data.db.SubjectEntity
+import com.binbin.seedtime.data.db.SubtaskEntity
+import com.binbin.seedtime.data.db.TaskEntity
 import com.binbin.seedtime.data.db.ViolationEntity
+import com.binbin.seedtime.data.db.WeeklyReviewEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -158,5 +163,90 @@ class DataExporterTest {
         requireNotNull(parsed)
         assertTrue(parsed.sessions.isEmpty())
         assertTrue(parsed.settings.isEmpty())
+    }
+
+    // ---- v2：新数组、source 字段、版本兼容 ----
+
+    @Test
+    fun `v2 格式版本号与新增五个数组往返`() {
+        val json = DataExporter.toJson(
+            sessions = listOf(session(1L).copy(source = SessionEntity.SOURCE_BACKFILL, pauseCount = 2)),
+            subjects = subjects,
+            ddays = emptyList(),
+            achievements = emptyList(),
+            settings = emptyMap(),
+            projects = listOf(
+                ProjectEntity(id = 3L, name = "毕业论文", status = "ACTIVE", createdAt = 1_700_000_000_000L)
+            ),
+            tasks = listOf(
+                TaskEntity(
+                    id = 5L,
+                    title = "写第三章",
+                    projectId = 3L,
+                    subjectId = 1L,
+                    plannedPomodoros = 3,
+                    repeatRule = "DAILY",
+                    isTemplate = true,
+                    createdAt = 1_700_000_000_000L
+                )
+            ),
+            subtasks = listOf(
+                SubtaskEntity(id = 9L, taskId = 5L, title = "列提纲", done = true, createdAt = 2L)
+            ),
+            inboxItems = listOf(InboxItemEntity(id = 11L, title = "买笔记本", createdAt = 3L)),
+            weeklyReviews = listOf(
+                WeeklyReviewEntity(id = 13L, weekStart = 1_700_000_000_000L, wins = "推进了", createdAt = 4L)
+            )
+        )
+
+        assertTrue(json.contains("\"version\": 2"))
+        val parsed = DataExporter.parseJson(json)
+        assertNotNull(parsed)
+        requireNotNull(parsed)
+        assertEquals(SessionEntity.SOURCE_BACKFILL, parsed.sessions.single().source)
+        assertEquals(2, parsed.sessions.single().pauseCount)
+        assertEquals("毕业论文", parsed.projects.single().name)
+        assertEquals(3, parsed.tasks.single().plannedPomodoros)
+        assertEquals("DAILY", parsed.tasks.single().repeatRule)
+        assertTrue(parsed.tasks.single().isTemplate)
+        assertEquals("列提纲", parsed.subtasks.single().title)
+        assertEquals("买笔记本", parsed.inboxItems.single().title)
+        assertEquals("推进了", parsed.weeklyReviews.single().wins)
+    }
+
+    @Test
+    fun `v1 旧文件缺 source 时按实时处理`() {
+        val json = DataExporter.toJson(
+            sessions = listOf(session(1L)),
+            subjects = emptyList(),
+            ddays = emptyList(),
+            achievements = emptyList(),
+            settings = emptyMap()
+        )
+            .replace("\"version\": 2", "\"version\": 1")
+            .replace(",\n      \"source\": \"LIVE\"", "")
+            .replace("\"pauseCount\": 0, \"note\": null", "\"note\": null")
+
+        val parsed = DataExporter.parseJson(json)
+        assertNotNull(parsed)
+        requireNotNull(parsed)
+        assertEquals(SessionEntity.SOURCE_LIVE, parsed.sessions.single().source)
+        assertTrue(parsed.tasks.isEmpty())
+        assertTrue(parsed.weeklyReviews.isEmpty())
+    }
+
+    @Test
+    fun `CSV 新增来源列`() {
+        val csv = DataExporter.toCsv(
+            sessions = listOf(
+                session(1L),
+                session(2L).copy(source = SessionEntity.SOURCE_BACKFILL)
+            ),
+            subjectNames = mapOf(1L to "数学")
+        )
+        val lines = csv.trim().lines()
+        assertTrue(lines[0].contains("来源"))
+        assertTrue(lines[1].contains("实时"))
+        assertTrue(lines[2].contains("补录"))
     }
 }

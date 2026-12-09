@@ -39,6 +39,46 @@ object DataImporter {
     )
 
     /**
+     * 导入前给用户看的「即将被清空的东西」。
+     *
+     * 导入是清库重建，所以必须先把影响面如实报出来：明文与加密文件走同一个确认。
+     */
+    data class PendingCounts(
+        val sessions: Int = 0,
+        val subjects: Int = 0,
+        val ddays: Int = 0,
+        val achievements: Int = 0,
+        val violations: Int = 0,
+        val projects: Int = 0,
+        val tasks: Int = 0,
+        val subtasks: Int = 0,
+        val inboxItems: Int = 0,
+        val weeklyReviews: Int = 0
+    ) {
+        /** 有待清空的记录才需要确认拦截 */
+        val hasAnyData: Boolean get() = sessions > 0 || subjects > 0 || ddays > 0 ||
+            achievements > 0 || projects > 0 || tasks > 0 || subtasks > 0 ||
+            inboxItems > 0 || weeklyReviews > 0
+    }
+
+    /** 当前库里将被导入清空的记录条数 */
+    suspend fun pendingCounts(context: Context): PendingCounts {
+        val db = ServiceLocator.database(context)
+        return PendingCounts(
+            sessions = db.sessionDao().allInChainOrder().size,
+            subjects = db.subjectDao().allOnce().size,
+            ddays = db.ddayDao().allOnce().size,
+            achievements = db.achievementDao().allOnce().size,
+            violations = db.sessionDao().allInChainOrder().sumOf { db.violationDao().bySession(it.id).size },
+            projects = db.projectDao().allOnce().size,
+            tasks = db.taskDao().allOnce().size,
+            subtasks = db.subtaskDao().allOnce().size,
+            inboxItems = db.inboxDao().allOnce().size,
+            weeklyReviews = db.weeklyReviewDao().allOnce().size
+        )
+    }
+
+    /**
      * @param raw 导出的 JSON 明文，或 AES-GCM 加密后的 payload
      * @param password 加密导出时对应的密码
      */
@@ -66,6 +106,11 @@ object DataImporter {
         db.subjectDao().clear()
         db.ddayDao().clear()
         db.achievementDao().clear()
+        db.projectDao().clear()
+        db.taskDao().clear()
+        db.subtaskDao().clear()
+        db.inboxDao().clear()
+        db.weeklyReviewDao().clear()
 
         // ---- 2. 科目：保住原 id，后续 session.subjectId 才有意义 ----
         val subjectIdMap = HashMap<Long, Long>()
@@ -110,6 +155,46 @@ object DataImporter {
             db.achievementDao().upsert(achievement)
         }
 
+        // ---- 5b. 任务体系：项目 → 任务 → 子任务（父 id 要跟着映射）----
+        val projectIdMap = HashMap<Long, Long>()
+        parsed.projects.forEach { project ->
+            val newId = db.projectDao().insert(project)
+            projectIdMap[project.id] = if (newId > 0L) newId else project.id
+        }
+        val taskIdMap = HashMap<Long, Long>()
+        parsed.tasks.forEach { task ->
+            val newId = db.taskDao().insert(
+                task.copy(
+                    id = 0L,
+                    projectId = task.projectId?.let { projectIdMap[it] ?: it },
+                    subjectId = task.subjectId?.let { subjectIdMap[it] ?: it },
+                    // 模板可能排在实例之后，先用原 id 占位，第二轮再改回来
+                    templateId = task.templateId
+                )
+            )
+            taskIdMap[task.id] = newId
+        }
+        // 实例行的 templateId 指向新模板 id
+        parsed.tasks.forEach { task ->
+            val newId = taskIdMap[task.id] ?: return@forEach
+            val mappedTemplate = task.templateId?.let { taskIdMap[it] ?: return@forEach }
+            if (mappedTemplate != null && mappedTemplate != task.templateId) {
+                db.taskDao().byId(newId)?.let { stored ->
+                    db.taskDao().update(stored.copy(templateId = mappedTemplate))
+                }
+            }
+        }
+        parsed.subtasks.forEach { subtask ->
+            val mapped = taskIdMap[subtask.taskId] ?: return@forEach
+            db.subtaskDao().insert(subtask.copy(id = 0L, taskId = mapped))
+        }
+        parsed.inboxItems.forEach { item ->
+            db.inboxDao().insert(item.copy(id = 0L))
+        }
+        parsed.weeklyReviews.forEach { review ->
+            db.weeklyReviewDao().upsert(review.copy(id = 0L))
+        }
+
         // ---- 6. 设置：必须走 restore，按 key 真实类型回写 ----
         if (parsed.settings.isNotEmpty()) {
             settings.restore(parsed.settings)
@@ -132,7 +217,12 @@ object DataImporter {
             ddays = db.ddayDao().allOnce(),
             achievements = db.achievementDao().allOnce(),
             settings = ServiceLocator.settings(context).snapshot(),
-            violations = violations
+            violations = violations,
+            projects = db.projectDao().allOnce(),
+            tasks = db.taskDao().allOnce(),
+            subtasks = db.subtaskDao().allOnce(),
+            inboxItems = db.inboxDao().allOnce(),
+            weeklyReviews = db.weeklyReviewDao().allOnce()
         )
     }
 
@@ -145,7 +235,12 @@ object DataImporter {
             ddays = all.ddays,
             achievements = all.achievements,
             settings = all.settings,
-            violations = all.violations
+            violations = all.violations,
+            projects = all.projects,
+            tasks = all.tasks,
+            subtasks = all.subtasks,
+            inboxItems = all.inboxItems,
+            weeklyReviews = all.weeklyReviews
         )
     }
 

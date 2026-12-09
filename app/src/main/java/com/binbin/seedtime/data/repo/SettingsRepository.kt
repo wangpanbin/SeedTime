@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.binbin.seedtime.domain.lock.LockPrerequisites
 import com.binbin.seedtime.ui.theme.ThemeId
 import com.binbin.seedtime.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -50,12 +51,24 @@ class SettingsRepository(context: Context) {
         val LOCK_SESSION_PLANNED_MILLIS = longPreferencesKey("lock_session_planned_millis")
         val LOCK_SESSION_SUBJECT = stringPreferencesKey("lock_session_subject")
 
+        // ---- 定时锁机（每日窗口，支持跨零点）----
+        val SCHEDULED_LOCK_ENABLED = booleanPreferencesKey("scheduled_lock_enabled")
+        val SCHEDULED_LOCK_START = intPreferencesKey("scheduled_lock_start")
+        val SCHEDULED_LOCK_END = intPreferencesKey("scheduled_lock_end")
+        val SCHEDULED_LOCK_ENGAGED = booleanPreferencesKey("scheduled_lock_engaged")
+
+        // ---- 时长目标（日 / 周 / 月，单位分钟；0 表示未设目标）----
+        val GOAL_DAY_MINUTES = intPreferencesKey("goal_day_minutes")
+        val GOAL_WEEK_MINUTES = intPreferencesKey("goal_week_minutes")
+        val GOAL_MONTH_MINUTES = intPreferencesKey("goal_month_minutes")
+
         // ---- 打卡与提醒 ----
         val CHECKIN_THRESHOLD_MINUTES = intPreferencesKey("checkin_threshold_minutes")
         val REMIND_HABIT = booleanPreferencesKey("remind_habit")
         val REMIND_BREAK = booleanPreferencesKey("remind_break")
         val REMIND_REGRESSION = booleanPreferencesKey("remind_regression")
         val REMIND_DDAY = booleanPreferencesKey("remind_dday")
+        val REMIND_WEEKLY_REVIEW = booleanPreferencesKey("remind_weekly_review")
         val QUIET_START_MINUTE = intPreferencesKey("quiet_start_minute")
         val QUIET_END_MINUTE = intPreferencesKey("quiet_end_minute")
         val QUIET_ENABLED = booleanPreferencesKey("quiet_enabled")
@@ -91,8 +104,23 @@ class SettingsRepository(context: Context) {
     val lockEnabled: Flow<Boolean> = store.data.map { it[Keys.LOCK_ENABLED] ?: false }
     val lockTier: Flow<String> = store.data.map { it[Keys.LOCK_TIER] ?: LockTier.STANDARD.name }
     val lockWhitelist: Flow<Set<String>> = store.data.map { it[Keys.LOCK_WHITELIST] ?: emptySet() }
-    val escapeLimitPerDay: Flow<Int> = store.data.map { it[Keys.ESCAPE_LIMIT_PER_DAY] ?: 3 }
+    val escapeLimitPerDay: Flow<Int> = store.data.map {
+        // 老版本可能存过 0（等于关掉退出通道），读出来一律抬到下限
+        LockPrerequisites.normalizeQuota(it[Keys.ESCAPE_LIMIT_PER_DAY] ?: 3)
+    }
     val quoteEnabled: Flow<Boolean> = store.data.map { it[Keys.QUOTE_ENABLED] ?: true }
+
+    // ---- 定时锁机 ----
+    val scheduledLockEnabled: Flow<Boolean> = store.data.map { it[Keys.SCHEDULED_LOCK_ENABLED] ?: false }
+    val scheduledLockStart: Flow<Int> = store.data.map { it[Keys.SCHEDULED_LOCK_START] ?: (23 * 60) }
+    val scheduledLockEnd: Flow<Int> = store.data.map { it[Keys.SCHEDULED_LOCK_END] ?: (7 * 60) }
+    /** 定时锁机当前是否已经生效（跨进程重启后仍能读到） */
+    val scheduledLockEngaged: Flow<Boolean> = store.data.map { it[Keys.SCHEDULED_LOCK_ENGAGED] ?: false }
+
+    // ---- 时长目标 ----
+    val goalDayMinutes: Flow<Int> = store.data.map { it[Keys.GOAL_DAY_MINUTES] ?: 0 }
+    val goalWeekMinutes: Flow<Int> = store.data.map { it[Keys.GOAL_WEEK_MINUTES] ?: 0 }
+    val goalMonthMinutes: Flow<Int> = store.data.map { it[Keys.GOAL_MONTH_MINUTES] ?: 0 }
 
     // ---- 打卡与提醒 ----
     val checkinThresholdMinutes: Flow<Int> = store.data.map { it[Keys.CHECKIN_THRESHOLD_MINUTES] ?: 25 }
@@ -100,6 +128,7 @@ class SettingsRepository(context: Context) {
     val remindBreak: Flow<Boolean> = store.data.map { it[Keys.REMIND_BREAK] ?: true }
     val remindRegression: Flow<Boolean> = store.data.map { it[Keys.REMIND_REGRESSION] ?: true }
     val remindDday: Flow<Boolean> = store.data.map { it[Keys.REMIND_DDAY] ?: true }
+    val remindWeeklyReview: Flow<Boolean> = store.data.map { it[Keys.REMIND_WEEKLY_REVIEW] ?: true }
     val quietEnabled: Flow<Boolean> = store.data.map { it[Keys.QUIET_ENABLED] ?: false }
     val quietStartMinute: Flow<Int> = store.data.map { it[Keys.QUIET_START_MINUTE] ?: (23 * 60) }
     val quietEndMinute: Flow<Int> = store.data.map { it[Keys.QUIET_END_MINUTE] ?: (7 * 60) }
@@ -121,7 +150,38 @@ class SettingsRepository(context: Context) {
 
     // ---- 挂起读取：供 Service / Worker 等非 Compose 场景使用 ----
     suspend fun currentEscapeLimit(): Int =
-        store.data.first()[Keys.ESCAPE_LIMIT_PER_DAY] ?: 3
+        LockPrerequisites.normalizeQuota(store.data.first()[Keys.ESCAPE_LIMIT_PER_DAY] ?: 3)
+
+    /** 是否已设置紧急退出 PIN（只存哈希，判空即可） */
+    suspend fun isEscapePinConfigured(): Boolean =
+        !store.data.first()[Keys.ESCAPE_PIN_HASH].isNullOrEmpty()
+
+    // ---- 定时锁机 ----
+    suspend fun currentScheduledLockEnabled(): Boolean =
+        store.data.first()[Keys.SCHEDULED_LOCK_ENABLED] ?: false
+
+    suspend fun currentScheduledLockWindow(): Pair<Int, Int> {
+        val prefs = store.data.first()
+        return (prefs[Keys.SCHEDULED_LOCK_START] ?: (23 * 60)) to
+            (prefs[Keys.SCHEDULED_LOCK_END] ?: (7 * 60))
+    }
+
+    suspend fun isScheduledLockEngaged(): Boolean =
+        store.data.first()[Keys.SCHEDULED_LOCK_ENGAGED] ?: false
+
+    suspend fun setScheduledLockEngaged(engaged: Boolean) = store.edit {
+        it[Keys.SCHEDULED_LOCK_ENGAGED] = engaged
+    }
+
+    // ---- 时长目标 ----
+    suspend fun currentGoals(): Triple<Int, Int, Int> {
+        val prefs = store.data.first()
+        return Triple(
+            prefs[Keys.GOAL_DAY_MINUTES] ?: 0,
+            prefs[Keys.GOAL_WEEK_MINUTES] ?: 0,
+            prefs[Keys.GOAL_MONTH_MINUTES] ?: 0
+        )
+    }
 
     suspend fun currentEscapePin(): Pair<String, String> {
         val prefs = store.data.first()
@@ -199,7 +259,38 @@ class SettingsRepository(context: Context) {
     suspend fun setLongBreakEvery(v: Int) = store.edit { it[Keys.LONG_BREAK_EVERY] = v }
     suspend fun setOneTapMinutes(v: List<Int>) = store.edit { it[Keys.ONE_TAP_MINUTES] = v.joinToString(",") }
 
-    suspend fun setLockEnabled(v: Boolean) = store.edit { it[Keys.LOCK_ENABLED] = v }
+    suspend fun setLockEnabled(v: Boolean) {
+        if (v) {
+            // 未设置紧急退出 PIN 时不得开启锁机——否则用户会被自己的锁机关在里面
+            val prefs = store.data.first()
+            val quota = LockPrerequisites.normalizeQuota(prefs[Keys.ESCAPE_LIMIT_PER_DAY] ?: 3)
+            val gate = LockPrerequisites.evaluate(
+                pinConfigured = !prefs[Keys.ESCAPE_PIN_HASH].isNullOrEmpty(),
+                escapeLimitPerDay = quota
+            )
+            if (gate != LockPrerequisites.Gate.ALLOWED) {
+                // 顺手把越界的旧配额抬回合法区间，避免下次仍然被拦
+                if (quota != prefs[Keys.ESCAPE_LIMIT_PER_DAY]) {
+                    store.edit { it[Keys.ESCAPE_LIMIT_PER_DAY] = quota }
+                }
+                return
+            }
+        }
+        store.edit { it[Keys.LOCK_ENABLED] = v }
+    }
+
+    suspend fun setScheduledLockEnabled(v: Boolean) = store.edit { it[Keys.SCHEDULED_LOCK_ENABLED] = v }
+
+    suspend fun setScheduledLockWindow(start: Int, end: Int) = store.edit {
+        it[Keys.SCHEDULED_LOCK_START] = start
+        it[Keys.SCHEDULED_LOCK_END] = end
+    }
+
+    suspend fun setGoals(dayMinutes: Int, weekMinutes: Int, monthMinutes: Int) = store.edit {
+        it[Keys.GOAL_DAY_MINUTES] = dayMinutes.coerceAtLeast(0)
+        it[Keys.GOAL_WEEK_MINUTES] = weekMinutes.coerceAtLeast(0)
+        it[Keys.GOAL_MONTH_MINUTES] = monthMinutes.coerceAtLeast(0)
+    }
     suspend fun setLockTier(v: String) = store.edit { it[Keys.LOCK_TIER] = v }
     suspend fun setLockWhitelist(v: Set<String>) = store.edit { it[Keys.LOCK_WHITELIST] = v }
     suspend fun setEscapePin(hash: String, salt: String) = store.edit {
@@ -214,6 +305,7 @@ class SettingsRepository(context: Context) {
     suspend fun setRemindBreak(v: Boolean) = store.edit { it[Keys.REMIND_BREAK] = v }
     suspend fun setRemindRegression(v: Boolean) = store.edit { it[Keys.REMIND_REGRESSION] = v }
     suspend fun setRemindDday(v: Boolean) = store.edit { it[Keys.REMIND_DDAY] = v }
+    suspend fun setRemindWeeklyReview(v: Boolean) = store.edit { it[Keys.REMIND_WEEKLY_REVIEW] = v }
     suspend fun setQuietEnabled(v: Boolean) = store.edit { it[Keys.QUIET_ENABLED] = v }
     suspend fun setQuietWindow(start: Int, end: Int) = store.edit {
         it[Keys.QUIET_START_MINUTE] = start
@@ -333,7 +425,9 @@ class SettingsRepository(context: Context) {
         Keys.FOCUS_MINUTES, Keys.SHORT_BREAK_MINUTES, Keys.LONG_BREAK_MINUTES,
         Keys.LONG_BREAK_EVERY, Keys.ESCAPE_LIMIT_PER_DAY, Keys.ESCAPE_USED_COUNT,
         Keys.CHECKIN_THRESHOLD_MINUTES, Keys.QUIET_START_MINUTE, Keys.QUIET_END_MINUTE,
-        Keys.HABIT_WINDOW_START, Keys.HABIT_WINDOW_END
+        Keys.HABIT_WINDOW_START, Keys.HABIT_WINDOW_END,
+        Keys.SCHEDULED_LOCK_START, Keys.SCHEDULED_LOCK_END,
+        Keys.GOAL_DAY_MINUTES, Keys.GOAL_WEEK_MINUTES, Keys.GOAL_MONTH_MINUTES
     )
 
     private val longKeys = keysOf(
@@ -344,8 +438,8 @@ class SettingsRepository(context: Context) {
 
     private val boolKeys = keysOf(
         Keys.LOCK_ENABLED, Keys.QUOTE_ENABLED, Keys.REMIND_HABIT, Keys.REMIND_BREAK,
-        Keys.REMIND_REGRESSION, Keys.REMIND_DDAY, Keys.QUIET_ENABLED, Keys.EXPORT_ENCRYPT,
-        Keys.UPDATE_AUTO_CHECK
+        Keys.REMIND_REGRESSION, Keys.REMIND_DDAY, Keys.REMIND_WEEKLY_REVIEW, Keys.QUIET_ENABLED,
+        Keys.EXPORT_ENCRYPT, Keys.UPDATE_AUTO_CHECK, Keys.SCHEDULED_LOCK_ENABLED
     )
 
     private val stringKeys = keysOf(

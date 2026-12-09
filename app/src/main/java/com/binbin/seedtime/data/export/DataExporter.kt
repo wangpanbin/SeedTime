@@ -2,9 +2,17 @@ package com.binbin.seedtime.data.export
 
 import com.binbin.seedtime.data.db.AchievementEntity
 import com.binbin.seedtime.data.db.DdayEntity
+import com.binbin.seedtime.data.db.InboxItemEntity
+import com.binbin.seedtime.data.db.ProjectEntity
 import com.binbin.seedtime.data.db.SessionEntity
 import com.binbin.seedtime.data.db.SubjectEntity
+import com.binbin.seedtime.data.db.SubtaskEntity
+import com.binbin.seedtime.data.db.TaskEntity
 import com.binbin.seedtime.data.db.ViolationEntity
+import com.binbin.seedtime.data.db.WeeklyReviewEntity
+import com.binbin.seedtime.domain.task.ProjectStatus
+import com.binbin.seedtime.domain.task.RepeatRule
+import com.binbin.seedtime.domain.task.TaskStatus
 import com.binbin.seedtime.util.Pbkdf2
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,6 +30,14 @@ import javax.crypto.spec.SecretKeySpec
  */
 object DataExporter {
 
+    /**
+     * 导出格式版本。
+     * v1：会话 / 科目 / D-Day / 成就 / 设置 / 违规流水。
+     * v2：新增项目 / 任务 / 子任务 / 收集箱 / 每周回顾五个数组，会话新增 source / pauseCount / note。
+     * 导入端同时接受 v1 与 v2（旧文件缺的数组按空处理）。
+     */
+    const val FORMAT_VERSION = 2
+
     private const val ALGORITHM = "AES/GCM/NoPadding"
     private const val KEY_LENGTH = 256
     private const val IV_LENGTH = 12
@@ -34,11 +50,16 @@ object DataExporter {
         ddays: List<DdayEntity>,
         achievements: List<AchievementEntity>,
         settings: Map<String, String>,
-        violations: List<ViolationEntity> = emptyList()
+        violations: List<ViolationEntity> = emptyList(),
+        projects: List<ProjectEntity> = emptyList(),
+        tasks: List<TaskEntity> = emptyList(),
+        subtasks: List<SubtaskEntity> = emptyList(),
+        inboxItems: List<InboxItemEntity> = emptyList(),
+        weeklyReviews: List<WeeklyReviewEntity> = emptyList()
     ): String {
         val root = JSONObject()
         root.put("format", "seedtime-export")
-        root.put("version", 1)
+        root.put("version", FORMAT_VERSION)
         root.put("exportedAt", System.currentTimeMillis())
 
         root.put("sessions", JSONArray().apply {
@@ -55,6 +76,9 @@ object DataExporter {
                     put("plannedBreakMinutes", s.plannedBreakMinutes)
                     put("prevHash", s.prevHash)
                     put("hash", s.hash)
+                    put("source", s.source)
+                    put("pauseCount", s.pauseCount)
+                    put("note", s.note ?: JSONObject.NULL)
                 })
             }
         })
@@ -110,10 +134,85 @@ object DataExporter {
             }
         })
 
+        // ---- v2 新增的五个数组 ----
+        root.put("projects", JSONArray().apply {
+            projects.forEach { p ->
+                put(JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("note", p.note)
+                    put("status", p.status)
+                    put("createdAt", p.createdAt)
+                    put("completedAt", p.completedAt ?: JSONObject.NULL)
+                    put("sortOrder", p.sortOrder)
+                })
+            }
+        })
+
+        root.put("tasks", JSONArray().apply {
+            tasks.forEach { t ->
+                put(JSONObject().apply {
+                    put("id", t.id)
+                    put("title", t.title)
+                    put("note", t.note)
+                    put("projectId", t.projectId ?: JSONObject.NULL)
+                    put("subjectId", t.subjectId ?: JSONObject.NULL)
+                    put("status", t.status)
+                    put("plannedPomodoros", t.plannedPomodoros)
+                    put("dueAt", t.dueAt ?: JSONObject.NULL)
+                    put("repeatRule", t.repeatRule)
+                    put("isTemplate", t.isTemplate)
+                    put("templateId", t.templateId ?: JSONObject.NULL)
+                    put("instanceDay", t.instanceDay ?: JSONObject.NULL)
+                    put("createdAt", t.createdAt)
+                    put("completedAt", t.completedAt ?: JSONObject.NULL)
+                    put("sortOrder", t.sortOrder)
+                })
+            }
+        })
+
+        root.put("subtasks", JSONArray().apply {
+            subtasks.forEach { s ->
+                put(JSONObject().apply {
+                    put("id", s.id)
+                    put("taskId", s.taskId)
+                    put("title", s.title)
+                    put("done", s.done)
+                    put("createdAt", s.createdAt)
+                    put("completedAt", s.completedAt ?: JSONObject.NULL)
+                    put("sortOrder", s.sortOrder)
+                })
+            }
+        })
+
+        root.put("inboxItems", JSONArray().apply {
+            inboxItems.forEach { i ->
+                put(JSONObject().apply {
+                    put("id", i.id)
+                    put("title", i.title)
+                    put("createdAt", i.createdAt)
+                })
+            }
+        })
+
+        root.put("weeklyReviews", JSONArray().apply {
+            weeklyReviews.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id)
+                    put("weekStart", r.weekStart)
+                    put("wins", r.wins)
+                    put("blockers", r.blockers)
+                    put("nextSteps", r.nextSteps)
+                    put("note", r.note)
+                    put("createdAt", r.createdAt)
+                })
+            }
+        })
+
         return root.toString(2)
     }
 
-    /** 解析导出的 JSON。格式不符返回 null。 */
+    /** 解析导出的 JSON。格式不符返回 null。版本 1 的文件与版本 2 都接受。 */
     fun parseJson(raw: String): ParsedExport? {
         return try {
             val root = JSONObject(raw)
@@ -124,7 +223,12 @@ object DataExporter {
                 ddays = root.optJSONArray("ddays").toDdays(),
                 achievements = root.optJSONArray("achievements").toAchievements(),
                 settings = root.optJSONObject("settings").toSettings(),
-                violations = root.optJSONArray("violations").toViolations()
+                violations = root.optJSONArray("violations").toViolations(),
+                projects = root.optJSONArray("projects").toProjects(),
+                tasks = root.optJSONArray("tasks").toTasks(),
+                subtasks = root.optJSONArray("subtasks").toSubtasks(),
+                inboxItems = root.optJSONArray("inboxItems").toInboxItems(),
+                weeklyReviews = root.optJSONArray("weeklyReviews").toWeeklyReviews()
             )
         } catch (e: Exception) {
             null
@@ -137,13 +241,18 @@ object DataExporter {
         val ddays: List<DdayEntity>,
         val achievements: List<AchievementEntity>,
         val settings: Map<String, String>,
-        val violations: List<ViolationEntity> = emptyList()
+        val violations: List<ViolationEntity> = emptyList(),
+        val projects: List<ProjectEntity> = emptyList(),
+        val tasks: List<TaskEntity> = emptyList(),
+        val subtasks: List<SubtaskEntity> = emptyList(),
+        val inboxItems: List<InboxItemEntity> = emptyList(),
+        val weeklyReviews: List<WeeklyReviewEntity> = emptyList()
     )
 
     /** 统计报表 CSV：每行一条专注记录，便于导 Excel 看曲线 */
     fun toCsv(sessions: List<SessionEntity>, subjectNames: Map<Long, String>): String {
         val sb = StringBuilder()
-        sb.append("日期,科目,计划分钟,实际分钟,状态,违规次数\n")
+        sb.append("日期,科目,计划分钟,实际分钟,状态,违规次数,来源\n")
         sessions.forEach { s ->
             val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CHINA)
                 .format(java.util.Date(s.startedAt))
@@ -153,9 +262,15 @@ object DataExporter {
             sb.append(s.plannedMinutes).append(",")
             sb.append(s.actualMillis / 60000).append(",")
             sb.append(csvEscape(statusLabel(s.status))).append(",")
-            sb.append(s.violationCount).append("\n")
+            sb.append(s.violationCount).append(",")
+            sb.append(csvEscape(sourceLabel(s.source))).append("\n")
         }
         return sb.toString()
+    }
+
+    private fun sourceLabel(source: String): String = when (source) {
+        SessionEntity.SOURCE_BACKFILL -> "补录"
+        else -> "实时"
     }
 
     private fun statusLabel(status: String): String = when (status) {
@@ -229,7 +344,12 @@ object DataExporter {
                     violationCount = o.optInt("violationCount"),
                     plannedBreakMinutes = o.optInt("plannedBreakMinutes"),
                     prevHash = o.optString("prevHash"),
-                    hash = o.optString("hash")
+                    hash = o.optString("hash"),
+                    // v1 文件没有这几个字段：缺 source 按实时、缺其余按默认值
+                    source = o.optString("source").takeIf { it.isNotEmpty() }
+                        ?: SessionEntity.SOURCE_LIVE,
+                    pauseCount = o.optInt("pauseCount"),
+                    note = if (o.isNull("note")) null else o.optString("note").takeIf { it.isNotEmpty() }
                 )
             )
         }
@@ -310,6 +430,112 @@ object DataExporter {
         if (this == null) return emptyMap()
         val out = HashMap<String, String>()
         keys().forEach { key -> out[key] = optString(key) }
+        return out
+    }
+
+    // ---- v2 新增数组的解析（v1 文件里没有这些数组，按空处理） ----
+
+    private fun JSONArray?.toProjects(): List<ProjectEntity> {
+        if (this == null) return emptyList()
+        val out = ArrayList<ProjectEntity>(length())
+        for (i in 0 until length()) {
+            val o = optJSONObject(i) ?: continue
+            out.add(
+                ProjectEntity(
+                    id = o.optLong("id"),
+                    name = o.optString("name"),
+                    note = o.optString("note"),
+                    status = o.optString("status", ProjectStatus.ACTIVE.key),
+                    createdAt = o.optLong("createdAt"),
+                    completedAt = if (o.isNull("completedAt")) null else o.optLong("completedAt"),
+                    sortOrder = o.optInt("sortOrder")
+                )
+            )
+        }
+        return out
+    }
+
+    private fun JSONArray?.toTasks(): List<TaskEntity> {
+        if (this == null) return emptyList()
+        val out = ArrayList<TaskEntity>(length())
+        for (i in 0 until length()) {
+            val o = optJSONObject(i) ?: continue
+            out.add(
+                TaskEntity(
+                    id = o.optLong("id"),
+                    title = o.optString("title"),
+                    note = o.optString("note"),
+                    projectId = if (o.isNull("projectId")) null else o.optLong("projectId"),
+                    subjectId = if (o.isNull("subjectId")) null else o.optLong("subjectId"),
+                    status = o.optString("status", TaskStatus.OPEN.key),
+                    plannedPomodoros = o.optInt("plannedPomodoros", 1),
+                    dueAt = if (o.isNull("dueAt")) null else o.optLong("dueAt"),
+                    repeatRule = o.optString("repeatRule", RepeatRule.NONE.key),
+                    isTemplate = o.optBoolean("isTemplate"),
+                    templateId = if (o.isNull("templateId")) null else o.optLong("templateId"),
+                    instanceDay = if (o.isNull("instanceDay")) null else o.optLong("instanceDay"),
+                    createdAt = o.optLong("createdAt"),
+                    completedAt = if (o.isNull("completedAt")) null else o.optLong("completedAt"),
+                    sortOrder = o.optInt("sortOrder")
+                )
+            )
+        }
+        return out
+    }
+
+    private fun JSONArray?.toSubtasks(): List<SubtaskEntity> {
+        if (this == null) return emptyList()
+        val out = ArrayList<SubtaskEntity>(length())
+        for (i in 0 until length()) {
+            val o = optJSONObject(i) ?: continue
+            out.add(
+                SubtaskEntity(
+                    id = o.optLong("id"),
+                    taskId = o.optLong("taskId"),
+                    title = o.optString("title"),
+                    done = o.optBoolean("done"),
+                    createdAt = o.optLong("createdAt"),
+                    completedAt = if (o.isNull("completedAt")) null else o.optLong("completedAt"),
+                    sortOrder = o.optInt("sortOrder")
+                )
+            )
+        }
+        return out
+    }
+
+    private fun JSONArray?.toInboxItems(): List<InboxItemEntity> {
+        if (this == null) return emptyList()
+        val out = ArrayList<InboxItemEntity>(length())
+        for (i in 0 until length()) {
+            val o = optJSONObject(i) ?: continue
+            out.add(
+                InboxItemEntity(
+                    id = o.optLong("id"),
+                    title = o.optString("title"),
+                    createdAt = o.optLong("createdAt")
+                )
+            )
+        }
+        return out
+    }
+
+    private fun JSONArray?.toWeeklyReviews(): List<WeeklyReviewEntity> {
+        if (this == null) return emptyList()
+        val out = ArrayList<WeeklyReviewEntity>(length())
+        for (i in 0 until length()) {
+            val o = optJSONObject(i) ?: continue
+            out.add(
+                WeeklyReviewEntity(
+                    id = o.optLong("id"),
+                    weekStart = o.optLong("weekStart"),
+                    wins = o.optString("wins"),
+                    blockers = o.optString("blockers"),
+                    nextSteps = o.optString("nextSteps"),
+                    note = o.optString("note"),
+                    createdAt = o.optLong("createdAt")
+                )
+            )
+        }
         return out
     }
 }
