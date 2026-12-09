@@ -115,6 +115,7 @@ app/src/main/java/com/binbin/seedtime/
 
 - 两条工作流：`ci.yml`（push main / PR / 手动：`assembleDebug` + `testDebugUnitTest` + `lintDebug`，0 error 门槛）、`release.yml`（推 `v*.*.*` tag：签名 + 指纹校验 + 建 Release）
 - 版本号单一事实源是 **git tag**：`versionName` 取 tag，`versionCode = major*10000 + minor*100 + patch`（`v1.0.1` → `10001`）。本地不传属性时默认 `1.0.0` / `10000`
+- **仓库必须保持公开**：应用内检查更新走 GitHub 匿名 API，私有仓会让 `releases/latest` 返回 404，功能直接失效
 - `release.yml` 有两道闸门：**versionCode 必须严格大于上一个 tag**（否则装不上）、**4 个签名 secret 必须齐备**（否则会静默发出未签名包）
 - 签名证书指纹可用仓库 Variable `EXPECTED_CERT_SHA256` 钉死；首次发版日志里会打印实际值
 - 完整发版流程、`gh secret set` 命令、排错表见 **`docs/release.md`**

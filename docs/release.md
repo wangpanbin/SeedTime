@@ -120,6 +120,8 @@ gh variable set EXPECTED_CERT_SHA256 --body "82288ddbf6d98535b6b8bffb536ddaa2023
 | `versionCode 未递增` | 用了比上一个 Release 更低的 tag。`git tag -d` 删本地、`git push origin :refs/tags/<tag>` 删远端后重打 |
 | `没有生成已签名 APK` | 4 个 secret 有一个是空的（Gradle 缺凭据只 warning，不报错），按「一次性配置」重设 |
 | `签名证书指纹不符` | `RELEASE_KEYSTORE_BASE64` 与本地那份不是同一个 `.jks`；或 Variable 是换钥匙前的旧值 |
+| 应用内检查更新报「返回内容异常」 | ①仓库被改回私有（`releases/latest` 返回 404）；②匿名 API 配额用完（每小时 60 次 / 每 IP，共享出口 IP 容易拮尽）；③仓库还没有任何 Release。三者都用 `gh repo view --json visibility,url` 与浏览器无痕窗口访问 API 地址自查 |
+| 应用内检查更新报「连不上 GitHub」 | 真的连不上：无网络、DNS 失败、超时（8s 上限），或网络环境屏蔽了 `api.github.com`（国内常见）。此时用「打开 Releases 页面」兜底 |
 | `Could not resolve …` / `Could not find platforms;android-37` | SDK 包名变更；workflow 已同时尝试 `android-37.0` 与 `android-37`，若两者都没有就手动 `sdkmanager --list | grep platforms` 再看 |
 | `No matching toolchains found … languageVersion=25` | setup-java 没跑成功；workflow 里已用 `-Dorg.gradle.java.installations.paths="$JAVA_HOME"` 兜底，仍失败就检查 `gradle/gradle-daemon-jvm.properties` 与 setup-java 的 `java-version` 是否一致 |
 | `permission denied: ./gradlew` | 忘了 `chmod +x gradlew`（仓库里提交的是 100644） |
@@ -129,7 +131,8 @@ gh variable set EXPECTED_CERT_SHA256 --body "82288ddbf6d98535b6b8bffb536ddaa2023
 
 ## 应用内检查更新（实现要点）
 
-- 只请求 `https://api.github.com/repos/wangpanbin/SeedTime/releases/latest`，匿名配额 60 次/小时，单人使用够用。
+- **仓库必须是公开的**：应用里没有任何凭据，走的是 GitHub 匿名 API。仓库私有 → `releases/latest` 返回 **404**，检查更新永远不可能成功（界面上会显示「检查失败：返回内容异常」）。改密前先确认 `gh repo view --json visibility`。
+- 只请求 `https://api.github.com/repos/wangpanbin/SeedTime/releases/latest`，匿名配额 **每小时 60 次 / 每 IP**，单人使用够了；但共享出口 IP（公司 NAT / 部分宽带）可能被别人先把配额吃光，此时同样是「返回内容异常」。这是无账号设计的固有代价，不引入 token 就绕不过去。
 - 检查到新版本只**打开下载链接**（`browser_download_url`），下载与安装交给系统浏览器——因此不需要 `REQUEST_INSTALL_PACKAGES`，也不需要 FileProvider。
 - 网络失败（超时/不可达/非 200/JSON 异常）一律落到「检查失败」并给出「打开 Releases 页面」兜底按钮，不弹异常、不重试轰炸。
 - 「每天自动检查」默认关闭；打开后才注册 WorkManager 周期任务（1 天一次），关掉立即取消。
