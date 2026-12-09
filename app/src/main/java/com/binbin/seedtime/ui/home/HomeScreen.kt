@@ -49,8 +49,10 @@ import com.binbin.seedtime.domain.stats.StatsAggregator
 import com.binbin.seedtime.domain.timer.TimerPhase
 import com.binbin.seedtime.service.FocusTimerService
 import com.binbin.seedtime.service.LockAccessibilityService
+import com.binbin.seedtime.service.LockRuntime
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.SettingRow
+import com.binbin.seedtime.ui.lock.EscapeDialog
 import com.binbin.seedtime.ui.lockui.LockActivity
 import com.binbin.seedtime.ui.theme.GrowthGreen
 import com.binbin.seedtime.ui.theme.GrowthGreenInk
@@ -94,6 +96,9 @@ fun HomeScreen(
     }
 
     val running = timer.phase != TimerPhase.IDLE
+    // 锁机进行中：计时状态与运行时状态任一为真都算锁定
+    // （无障碍服务与计时服务的就位顺序不确定，不能只看其中一个）
+    val lockEngaged = running && (timer.lockActive || LockRuntime.active)
     val selectedSubject = subjects.firstOrNull { it.id == selectedSubjectId }
     val serviceAlive = LockAccessibilityService.available
 
@@ -207,22 +212,33 @@ fun HomeScreen(
             ) {
                 OutlinedButton(
                     onClick = {
-                        context.startService(
-                            Intent(context, FocusTimerService::class.java).apply {
-                                action = FocusTimerService.ACTION_STOP
-                            }
-                        )
+                        if (lockEngaged) {
+                            // 锁机中结束专注 = 紧急退出：必须过 6 位 PIN 与每日配额，
+                            // 不能直连 ACTION_STOP 绕过受控路径
+                            EscapeDialog.show(context)
+                        } else {
+                            context.startService(
+                                Intent(context, FocusTimerService::class.java).apply {
+                                    action = FocusTimerService.ACTION_STOP
+                                }
+                            )
+                        }
                     },
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(stringResource(R.string.home_stop), color = TextSecondary)
                 }
-                if (timer.lockActive) {
+                if (lockEngaged) {
                     OutlinedButton(
                         onClick = {
                             context.startActivity(
                                 Intent(context, LockActivity::class.java).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    // 已有锁机界面就复用它，避免叠出第二个全屏覆盖层
+                                    addFlags(
+                                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                    )
                                 }
                             )
                         },
@@ -305,7 +321,8 @@ private fun DdayBanner(
 ) {
     val today = StatsAggregator.startOfDay(System.currentTimeMillis())
     val nearest = ddays.filter { it.date >= today }.minByOrNull { it.date }
-    val daysLeft = nearest?.let { ((it.date - today) / StatsAggregator.DAY_MILLIS).toInt() }
+    // 剩余天数按民用日期算，跨夏令时切换日不会少算一天（固定 24h 算术会把「明天」算成「今天」）
+    val daysLeft = nearest?.let { StatsAggregator.daysBetween(today, it.date) }
 
     Row(
         modifier = Modifier
@@ -322,7 +339,7 @@ private fun DdayBanner(
             )
             if (nearest != null && daysLeft != null) {
                 Text(
-                    text = if (daysLeft == 0) {
+                    text = if (daysLeft == 0L) {
                         stringResource(R.string.home_dday_today)
                     } else {
                         stringResource(R.string.home_dday_left, daysLeft)

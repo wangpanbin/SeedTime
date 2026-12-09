@@ -1,0 +1,17 @@
+Picture 1 is a rounded-square launcher icon badge: a dark green-tinted
+near-black tile with a faint green square grid, carrying a green circular
+timer ring with a sprout of two leaves at its top and a small white robot
+at the lower right of the ring.
+
+Recompose the same artwork as a circular launcher icon badge: a perfect
+circle filled edge to edge with the same dark grid texture, carrying the
+same green timer ring, the same sprout and the same small white robot,
+centered and scaled so the ring's outer edge reaches from about 24% to 76%
+of the image width.
+
+The circle has no outline, no border, no rim and no bright ring of its own;
+the dark grid texture simply stops at the circular edge. Outside the circle,
+a plain completely uniform flat pure black background.
+
+The artwork contains no lettering, no Chinese characters, no numbers and no
+watermark.

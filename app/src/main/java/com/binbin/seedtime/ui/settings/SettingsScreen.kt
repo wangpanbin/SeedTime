@@ -415,7 +415,7 @@ fun SettingsScreen(
                     Switch(
                         checked = noisePlaying,
                         onCheckedChange = { value ->
-                            if (value) WhiteNoisePlayer.play(noisePreset) else WhiteNoisePlayer.stop()
+                            if (value) WhiteNoisePlayer.play(context, noisePreset) else WhiteNoisePlayer.stop()
                             noisePlaying = WhiteNoisePlayer.isPlaying()
                         }
                     )
@@ -427,7 +427,7 @@ fun SettingsScreen(
                         selected = noisePreset == preset,
                         onClick = {
                             noisePreset = preset
-                            if (noisePlaying) WhiteNoisePlayer.play(preset)
+                            if (noisePlaying) WhiteNoisePlayer.play(context, preset)
                             noisePlaying = WhiteNoisePlayer.isPlaying()
                         },
                         label = { Text(noisePresetLabel(preset)) },
@@ -807,6 +807,7 @@ private fun PasswordDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
 private fun noisePresetLabel(preset: WhiteNoisePlayer.Preset): String = when (preset) {
     WhiteNoisePlayer.Preset.RAIN -> stringResource(R.string.noise_rain)
     WhiteNoisePlayer.Preset.LIBRARY -> stringResource(R.string.noise_library)
+    WhiteNoisePlayer.Preset.AMBIENT -> stringResource(R.string.noise_ambient)
 }
 
 /** 分钟数转「H:00」，静音时段显示用 */

@@ -1,0 +1,19 @@
+Picture 1 is the approved cover artwork of a Chinese Android focus-timer
+app. Extract its hero mark as a launcher-icon foreground element.
+
+The same hero subject alone on a plain, completely uniform, flat pure
+black background, no gradient, no texture, no vignette, no floor and no
+cast shadow: the thin luminous growth-green (#3FBF7F) circular timer ring
+whose lower-right quarter is left unlit and dark, the small sprout of two
+fresh leaves growing out of the top of the ring with the leaves lit from
+behind so they glow translucent, and the small white robot mascot with a
+rounded dome head, two short antennae and two oval eyes standing at the
+lower right of the ring.
+
+The subject is BIG: the outer edge of the ring reaches from about 16% to
+84% of the image width, so the ring is roughly 68% of the frame width and
+the sprout pokes slightly above the ring. Everything is centered on the
+frame with only a thin even black margin around the outermost edges.
+
+The artwork contains no lettering, no Chinese characters, no numbers and
+no watermark, only the graphic subject described.

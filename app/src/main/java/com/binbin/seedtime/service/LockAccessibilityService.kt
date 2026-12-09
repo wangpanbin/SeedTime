@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.domain.lock.WhitelistPolicy
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,9 +32,14 @@ import kotlinx.coroutines.launch
 class LockAccessibilityService : AccessibilityService() {
 
     companion object {
+        // 静态字段直接持有服务实例会经 服务→overlay View 链住 Context，lint 报 StaticFieldLeak 内存泄漏；
+        // 改用弱引用持有。系统绑定期间无障碍服务不会被回收，不影响调用时机。
         @Volatile
-        var instance: LockAccessibilityService? = null
-            private set
+        private var instanceRef: WeakReference<LockAccessibilityService>? = null
+
+        /** 服务实例（弱引用持有，避免静态字段泄漏 Context） */
+        val instance: LockAccessibilityService?
+            get() = instanceRef?.get()
 
         /** 服务是否处于可用状态——被系统杀后回调中断，此处用于降级提示 */
         @Volatile
@@ -49,7 +55,7 @@ class LockAccessibilityService : AccessibilityService() {
     private val homePackages: Set<String> by lazy { resolveHomePackages() }
 
     override fun onServiceConnected() {
-        instance = this
+        instanceRef = WeakReference(this)
         available = true
         LockRuntime.onServiceConnected()
         scope.launch {
@@ -97,7 +103,7 @@ class LockAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         available = false
-        instance = null
+        instanceRef = null
         LockRuntime.onServiceDisconnected()
         hideOverlay()
         super.onDestroy()

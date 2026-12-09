@@ -1,0 +1,60 @@
+{
+  "requests": [
+    {
+      "prompt": "Picture 1 is the approved cover artwork of a Chinese Android focus-timer\napp. Extract its hero mark as a launcher-icon foreground element.\n\nThe same hero subject alone on a plain, completely uniform, flat pure\nblack background, no gradient, no texture, no vignette, no floor and no\ncast shadow: the thin luminous growth-green (#3FBF7F) circular timer ring\nwhose lower-right quarter is left unlit and dark, the small sprout of two\nfresh leaves growing out of the top of the ring with the leaves lit from\nbehind so they glow translucent, and the small white robot mascot with a\nrounded dome head, two short antennae and two oval eyes standing at the\nlower right of the ring.\n\nThe subject is BIG: the outer edge of the ring reaches from about 16% to\n84% of the image width, so the ring is roughly 68% of the frame width and\nthe sprout pokes slightly above the ring. Everything is centered on the\nframe with only a thin even black margin around the outermost edges.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and\nno watermark, only the graphic subject described.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-foreground2",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2Fae5572cb-1cc8-420b-ad00-fe316b9ee2b1.png?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T230923Z&x-oss-expires=1960&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=927d3554b61a7522fb8a81c81ac6de98190334164835f1c7380e49b7cf756794&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    },
+    {
+      "prompt": "Picture 1 shows the foreground mark of an app launcher icon: a green\ncircular timer ring with a sprout of two leaves at its top and a small\nwhite robot at the lower right of the ring.\n\nRecreate that exact mark as a bold, solid, flat pure-white silhouette on a\nplain, completely uniform, flat pure black background. Keep the same size,\nthe same proportions and the same centered position as Picture 1. Draw the\nring as a thick solid ring, the sprout as two solid leaves, and the robot\nas a small solid rounded robot shape, all as filled white shapes with no\ngradients, no shading, no glow, no texture and no interior detail.\n\nThe subject is BIG: the outer edge of the ring reaches from about 16% to\n84% of the image width, so the ring is roughly 68% of the frame width and\nthe sprout pokes slightly above the ring. Only a thin even black margin\nremains around the outermost edges.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-monochrome3",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2Fae5572cb-1cc8-420b-ad00-fe316b9ee2b1.png?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T230923Z&x-oss-expires=1960&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=927d3554b61a7522fb8a81c81ac6de98190334164835f1c7380e49b7cf756794&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    },
+    {
+      "prompt": "Picture 1 is the approved cover artwork of a Chinese Android focus-timer\napp: a green circular timer ring with a sprout of two leaves at its top\nand a small white robot at the lower right of the ring, on a dark\ngreen-tinted near-black background with a faint green square grid.\n\nRecompose it as a launcher icon badge: the same artwork arranged inside a\nrounded square badge that fills the whole frame edge to edge, on a plain,\ncompletely uniform, flat pure black background visible only in the four\nrounded corners outside the badge. The badge interior keeps the dark grid\nbackground.\n\nThe subject is BIG inside the badge: the outer edge of the ring reaches\nfrom about 18% to 82% of the badge width, so the ring is roughly 64% of the\nbadge width and the sprout pokes slightly above the ring.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-legacy-square2",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2F38d58411-5f3f-4cb4-aa66-4094e236024e.jpg?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T230924Z&x-oss-expires=1959&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=5a6ae9b0d8382a471a65e19b69f9ac46efd5bab333730b392736986c9075a31c&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    },
+    {
+      "prompt": "Picture 1 is the approved cover artwork of a Chinese Android focus-timer\napp: a green circular timer ring with a sprout of two leaves at its top\nand a small white robot at the lower right of the ring, on a dark\ngreen-tinted near-black background with a faint green square grid.\n\nRecompose it as a circular launcher icon badge: the same artwork arranged\ninside a perfectly circular badge that fills the whole frame, on a plain,\ncompletely uniform, flat pure black background visible only outside the\ncircle. The badge interior keeps the dark grid background.\n\nThe subject is BIG inside the circle: the outer edge of the ring reaches\nfrom about 20% to 80% of the frame width, so the ring is roughly 60% of\nthe frame width and the sprout pokes slightly above the ring, with a\nvisible even margin between the ring and the edge of the circle.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-legacy-round2",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2F38d58411-5f3f-4cb4-aa66-4094e236024e.jpg?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T230924Z&x-oss-expires=1959&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=5a6ae9b0d8382a471a65e19b69f9ac46efd5bab333730b392736986c9075a31c&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    }
+  ]
+}

@@ -118,6 +118,8 @@ class FocusTimerService : android.app.Service() {
                 val startedAt = intent.getLongExtra(EXTRA_STARTED_AT, System.currentTimeMillis())
                 startFocus(null, subjectName, true, null, remaining, startedAt)
             }
+            // 锁机期间的停止请求必须走紧急退出（PIN + 每日配额），
+            // 未经验证的调用由 stopTimer 内部拒绝
             ACTION_STOP -> stopTimer()
             ACTION_ABORT -> stopTimer()
         }
@@ -219,6 +221,10 @@ class FocusTimerService : android.app.Service() {
                 if (!prev.running) continue
                 var next = engine.advance(prev, now)
 
+                // 状态已被并发替换（「结束专注」同步复位、或开了新一轮）就放弃这一轮：
+                // 否则过期的推进结果会把界面又写回「专注进行中」，甚至再落一条账本。
+                if (_state.value !== prev) continue
+
                 when {
                     // 专注结束：落库并解除锁定
                     prev.phase == TimerPhase.FOCUSING && next.phase == TimerPhase.BREAKING -> {
@@ -302,9 +308,38 @@ class FocusTimerService : android.app.Service() {
      * 一律记为作废：只有自然到点（persistSession）才算完成。
      * 否则「结束专注」会拿一个 5 秒的会话换一次「完成次数」，账本就没有意义了。
      */
-    fun stopTimer() {
+    fun stopTimer(verifiedEscape: Boolean = false) {
         val current = _state.value
-        if (!current.running) return
+        // 幂等闸门：连点「结束专注」、通知按钮与紧急退出可能在同一瞬间各触发一次，
+        // 只处理第一次。判据直接看 phase，因为下面的复位是同步发生的：
+        // 复位后 running 为 false，后续调用在这里就返回，不会各写一条账本。
+        if (current.phase == TimerPhase.IDLE) {
+            // 服务可能刚被 startService 唤起却无事可做，顺手收掉，避免留下空转实例
+            stopSelf()
+            return
+        }
+        // 锁机中只有校验过 PIN 与配额的紧急退出能结束专注。
+        // 首页按钮、外部 action 等入口一律拒绝，避免绕过受控路径。
+        if (!verifiedEscape && (current.lockActive || LockRuntime.active)) {
+            android.util.Log.w("SeedTime", "锁机中拒绝未经紧急退出的停止请求")
+            return
+        }
+
+        // 复位必须发生在任何可能再次触发的入口之前，所以先取快照、再做同步复位。
+        // 快照里带上违规列表与墙钟起点：复位后 pendingViolations 会清空，
+        // 期间若又开了新一次专注，也不会把新会话的违规挂到这条记录上。
+        val violations = pendingViolations.toList()
+        val startedAtWall = sessionStartedWall
+        pendingViolations.clear()
+        tickJob?.cancel()
+        tickJob = null
+        // 界面立刻回到空闲态「开始专注」，不等落库完成；
+        // 复位位置也在 stopSelf() 之前，不会因为服务已停而执行不到。
+        _state.value = TimerState()
+        // 解锁同步做：落库可能要几十毫秒，锁不该拖着不放。
+        // 放到落库协程末尾还有害——期间若已开新一轮专注，晚到的解锁会解掉新会话的锁。
+        releaseLock()
+
         scope.launch {
             val db = ServiceLocator.database(this@FocusTimerService)
             val actual = current.elapsedMillis
@@ -316,7 +351,7 @@ class FocusTimerService : android.app.Service() {
             val entity = SessionEntity(
                 subjectId = current.subjectId,
                 plannedMinutes = (current.plannedMillis / 60000L).toInt(),
-                startedAt = sessionStartedWall.takeIf { it > 0 } ?: System.currentTimeMillis() - actual,
+                startedAt = startedAtWall.takeIf { it > 0 } ?: System.currentTimeMillis() - actual,
                 endedAt = System.currentTimeMillis(),
                 actualMillis = actual,
                 status = status,
@@ -326,7 +361,7 @@ class FocusTimerService : android.app.Service() {
                 hash = ""
             )
             val id = db.sessionDao().appendWithChain(entity)
-            pendingViolations.forEach { pkg ->
+            violations.forEach { pkg ->
                 db.violationDao().insert(
                     ViolationEntity(
                         sessionId = id,
@@ -335,10 +370,13 @@ class FocusTimerService : android.app.Service() {
                     )
                 )
             }
-            pendingViolations.clear()
-            ServiceLocator.settings(this@FocusTimerService).clearLockSession()
-            releaseLock()
-            stopSelf()
+            // 落库期间若已经开了新一轮专注（界面一复位就能点「开始专注」），
+            // 这两步必须让位：清锁机会话会抹掉新会话的锚点，
+            // stopSelf 会直接杀掉正在跑新会话的服务。
+            if (!_state.value.running) {
+                ServiceLocator.settings(this@FocusTimerService).clearLockSession()
+                stopSelf()
+            }
         }
     }
 
@@ -372,7 +410,13 @@ class FocusTimerService : android.app.Service() {
 
     override fun onDestroy() {
         tickJob?.cancel()
-        scope.launch { releaseLock() }
+        tickJob = null
+        // releaseLock 只是给几个 volatile 标记赋值，同步调用即可，
+        // 原来包在 scope.launch 里，服务已经销毁后协程可能来不及执行。
+        releaseLock()
+        // 进程级状态归零：stopSelf 自停与系统回收两条路径都会走到这里。
+        // 不复位的话首页会一直停在「专注进行中」，再次点击还会重复落库。
+        _state.value = TimerState()
         instance = null
         super.onDestroy()
     }

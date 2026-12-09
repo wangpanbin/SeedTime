@@ -1,0 +1,17 @@
+Picture 1 is the approved cover artwork of a Chinese Android focus-timer
+app: a green circular timer ring with a sprout of two leaves at its top
+and a small white robot at the lower right of the ring, on a dark
+green-tinted near-black background with a faint green square grid.
+
+Recompose it as a launcher icon badge: the same artwork arranged inside a
+rounded square badge that fills the whole frame edge to edge, on a plain,
+completely uniform, flat pure black background visible only in the four
+rounded corners outside the badge. The badge interior keeps the dark grid
+background.
+
+The subject is BIG inside the badge: the outer edge of the ring reaches
+from about 18% to 82% of the badge width, so the ring is roughly 64% of the
+badge width and the sprout pokes slightly above the ring.
+
+The artwork contains no lettering, no Chinese characters, no numbers and no
+watermark.

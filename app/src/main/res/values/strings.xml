@@ -194,6 +194,7 @@
     <string name="noise_off">关闭</string>
     <string name="noise_rain">雨声</string>
     <string name="noise_library">图书馆</string>
+    <string name="noise_ambient">空灵</string>
 
     <!-- 无障碍服务描述（系统设置里显示） -->
     <string name="accessibility_service_label">种时光 锁机拦截</string>

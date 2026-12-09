@@ -51,8 +51,11 @@ object EscapeDialog {
                     if (!result.ok) {
                         Toast.makeText(context, result.message, Toast.LENGTH_SHORT).show()
                     } else {
-                        // 退出成功：锁机界面随之收起
+                        // 退出成功：锁机界面随之收起。
+                        // 从首页触发时 context 是 MainActivity，拿不到另一个任务里的锁机界面，
+                        // 必须显式结束它，否则会留下一个无人可操作的覆盖层。
                         if (context is LockActivity) context.finish()
+                        LockActivity.finishCurrent()
                     }
                 }
             }
@@ -85,7 +88,7 @@ object EscapeDialog {
 
         settings.consumeEscape(today)
         // 紧急退出同样作废本次专注并中断连击
-        FocusTimerService.current()?.stopTimer()
+        FocusTimerService.current()?.stopTimer(verifiedEscape = true)
         return EscapeResult(true, R.string.escape_success)
     }
 

@@ -1,0 +1,46 @@
+{
+  "requests": [
+    {
+      "prompt": "Picture 1 is the isolated foreground mark of an app launcher icon on a\ntransparent background: a green circular timer ring with a sprout of two\nleaves at its top and a small white robot at the lower right of the ring.\n\nRecompose the same mark, bigger and centered, on a plain completely\nuniform flat pure black background: the thin luminous growth-green\n(#3FBF7F) circular timer ring whose lower-right quarter is left unlit and\ndark, the small sprout of two fresh leaves growing out of the top of the\nring lit from behind so they glow translucent, and the small white robot\nmascot with a rounded dome head, two short antennae and two oval eyes\nstanding at the lower right of the ring.\n\nZoom in so the mark fills the frame: the outer edge of the ring reaches\nfrom about 20% to 80% of the image width, so the ring is roughly 60% of the\nframe width, and the sprout sits close to the top edge. Keep the same\ncolors, shapes and proportions as Picture 1.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark, only the graphic subject described.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-foreground4",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2Ff43db187-f62f-4bd9-ba19-49c2b53844ad.png?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T231327Z&x-oss-expires=1716&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=4634597eb1c6538b0bac793eb6e5569124eb50097759c784c50ef1aee38b401b&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/png"
+        }
+      ]
+    },
+    {
+      "prompt": "Picture 1 is the isolated foreground mark of an app launcher icon on a\ntransparent background: a green circular timer ring with a sprout of two\nleaves at its top and a small white robot at the lower right of the ring.\n\nRecompose the same mark as a bold, solid, flat pure-white silhouette, bigger\nand centered, on a plain completely uniform flat pure black background.\nKeep the same shapes and proportions as Picture 1: the ring as a thick solid\nring, the sprout as two solid leaves, and the robot as a small solid rounded\nrobot shape, all as filled white shapes with no gradients, no shading, no\nglow, no texture and no interior detail.\n\nZoom in so the mark fills the frame: the outer edge of the ring reaches\nfrom about 20% to 80% of the image width, so the ring is roughly 60% of the\nframe width, and the sprout sits close to the top edge.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-monochrome5",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2F16936b14-5d28-4740-ae14-00524094a46e.png?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T231329Z&x-oss-expires=1714&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=662f8900338298010bbbb6a97e8dbd8ecd4077c24ddbd0a130388798f3396a6e&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/png"
+        }
+      ]
+    },
+    {
+      "prompt": "Picture 1 is a rounded-square launcher icon badge: a dark green-tinted\nnear-black tile with a faint green square grid, carrying a green circular\ntimer ring with a sprout of two leaves at its top and a small white robot\nat the lower right of the ring.\n\nRecompose the same artwork as a circular launcher icon badge: a perfect\ncircle filled edge to edge with the same dark grid texture, carrying the\nsame green timer ring, the same sprout and the same small white robot,\ncentered and scaled so the ring's outer edge reaches from about 24% to 76%\nof the image width.\n\nThe circle has no outline, no border, no rim and no bright ring of its own;\nthe dark grid texture simply stops at the circular edge. Outside the circle,\na plain completely uniform flat pure black background.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-legacy-round3",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2Fde3bc702-bce1-46b4-997b-f988510c9979.png?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T231330Z&x-oss-expires=1713&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=b37434cc3702bae7ff9a58ff7d83f8781f494bb2d1e4e4e989029b5405f21854&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/png"
+        }
+      ]
+    }
+  ]
+}

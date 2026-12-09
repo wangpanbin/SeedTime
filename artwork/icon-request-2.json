@@ -1,0 +1,54 @@
+{
+  "requests": [
+    {
+      "prompt": "Picture 1 is the approved cover artwork of a Chinese Android focus-timer\napp. Produce the background layer of its launcher icon.\n\nA full-bleed square texture with no subject and no object in the middle:\ndeep green-tinted near-black (#0E1210) covering the entire square, with a\nfaint square grid of thin green lines evenly spaced edge to edge, low\ncontrast, plus a very soft dark green radial glow centered in the frame.\nThe grid runs uniformly to all four edges with no vignette darkening and\nno empty hole in the center.\n\nThe artwork contains no lettering, no Chinese characters, no numbers, no\nwatermark, no sprout, no ring, no robot and no other object.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-background"
+    },
+    {
+      "prompt": "Picture 1 shows the foreground mark of an app launcher icon: a green\ncircular timer ring with a sprout of two leaves at its top and a small\nwhite robot at the lower right of the ring, on a transparent background.\n\nRecreate that exact mark as a bold, solid, flat pure-white silhouette on a\nplain, completely uniform, flat pure black background. Keep the same size,\nthe same proportions and the same centered position as Picture 1, with the\nsame even margin around it. Draw the ring as a thick solid ring, the\nsprout as two solid leaves, and the robot as a small solid rounded robot\nshape, all as filled white shapes with no gradients, no shading, no glow,\nno texture and no interior detail.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-monochrome2",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2F6e6218cf-3ee3-4258-aca2-42229c07b297.png?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T230642Z&x-oss-expires=2121&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=af3ed1d084a493538da930d867208c482922294c8494cd6053b8c1f7b3e3bb20&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    },
+    {
+      "prompt": "Picture 1 is the approved cover artwork of a Chinese Android focus-timer\napp: a green circular timer ring with a sprout of two leaves at its top\nand a small white robot at the lower right of the ring, on a dark\ngreen-tinted near-black background with a faint green square grid.\n\nRecompose it as a launcher icon badge: the same artwork arranged inside a\nrounded square badge that fills the whole frame edge to edge, with the\nring, the sprout and the robot centered and scaled to sit comfortably\ninside the badge, on a plain, completely uniform, flat pure black\nbackground visible only in the four rounded corners outside the badge.\nThe badge interior keeps the dark grid background.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-legacy-square",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2F2007aad3-f010-4177-9f47-03b1a8032d07.jpg?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T230643Z&x-oss-expires=2120&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=0153f0972f2a9135b5c303605cb389790397e288396d37400ae3d7c379ed67ab&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    },
+    {
+      "prompt": "Picture 1 is the approved cover artwork of a Chinese Android focus-timer\napp: a green circular timer ring with a sprout of two leaves at its top\nand a small white robot at the lower right of the ring, on a dark\ngreen-tinted near-black background with a faint green square grid.\n\nRecompose it as a circular launcher icon badge: the same artwork arranged\ninside a perfectly circular badge that fills the whole frame, with the\nring, the sprout and the robot centered and scaled to sit comfortably\ninside the circle, on a plain, completely uniform, flat pure black\nbackground visible only outside the circle. The badge interior keeps the\ndark grid background.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-legacy-round",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2F2007aad3-f010-4177-9f47-03b1a8032d07.jpg?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T230643Z&x-oss-expires=2120&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=0153f0972f2a9135b5c303605cb389790397e288396d37400ae3d7c379ed67ab&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    }
+  ]
+}

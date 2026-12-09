@@ -8,7 +8,7 @@
 app/src/main/java/com/binbin/seedtime/
 ├── MainActivity.kt          唯一 Activity 入口（Compose 单 Activity）
 ├── SeedTimeApp.kt           Application：通知渠道 + 提醒周期任务
-├── audio/WhiteNoisePlayer   纯程序合成的白噪音（无二进制素材）
+├── audio/WhiteNoisePlayer   白噪音播放（预制素材优先，程序合成兜底）
 ├── data/
 │   ├── db/                  Room 实体 / DAO / 哈希链 / 数据库单例
 │   ├── repo/                仓库层（科目、会话、D-Day、成就、设置）
@@ -138,4 +138,4 @@ SeedTimeNavHost（Scaffold + 底部导航）
 
 - **通知栏**：不遮挡、不隐藏他人通知（Plan 阶段用户主动决定不做）。
 - **防强制结束**：消费级 Android 无 API，做不到；`BootReceiver` 只在重启/换包后恢复。
-- **白噪音**：纯程序合成（偏离 Plan 原「预制素材 + 合成兜底」），体积为 0。
+- **白噪音**：预制素材优先——res/raw 下三条 mp3（雨声 / 图书馆 / 空灵，合计约 490KB），素材在制作阶段做过首尾等功率交叉淡化，循环点无缝；素材缺失或解码失败时回退程序合成。素材由 `tools/generate_ambience.py` 离线生成 + ffmpeg 处理，可重跑。

@@ -109,15 +109,18 @@ object StatsAggregator {
     /** 某天的起止（本地时区） */
     fun dayRange(timestamp: Long, zone: TimeZone = TimeZone.getDefault()): Pair<Long, Long> {
         val start = startOfDay(timestamp, zone)
-        return start to (start + DAY_MILLIS)
+        return start to nextDay(start, zone)
     }
 
     /** 本周起止（周一为一周之始） */
     fun weekRange(timestamp: Long, zone: TimeZone = TimeZone.getDefault()): Pair<Long, Long> {
         val start = startOfDay(timestamp, zone)
         val dow = dayOfWeek(start, zone)
-        val weekStart = start - (dow - 1) * DAY_MILLIS
-        return weekStart to (weekStart + 7 * DAY_MILLIS)
+        // 逐日回退到本周一，不用固定 24h 减法，否则夏令时切换那天会差一小时
+        var weekStart = start
+        repeat(dow - 1) { weekStart = previousDay(weekStart, zone) }
+        // 终点同样按日历推进，保证返回的是「周一零点 → 下周一零点」
+        return weekStart to addDays(weekStart, 7, zone)
     }
 
     /** 本月起止 */
@@ -152,6 +155,28 @@ object StatsAggregator {
         return startOfDay(cal.timeInMillis, zone)
     }
 
+    /**
+     * 后一天零点。用 Calendar 逐日推进而不是加 24h，
+     * 否则夏令时切换那天会算错一天，跨天边界会重复计入或漏计。
+     */
+    fun nextDay(dayStart: Long, zone: TimeZone = TimeZone.getDefault()): Long {
+        val cal = Calendar.getInstance(zone)
+        cal.timeInMillis = dayStart
+        cal.add(Calendar.DAY_OF_MONTH, 1)
+        return startOfDay(cal.timeInMillis, zone)
+    }
+
+    /**
+     * 从某天零点往后推 n 天的零点。用 Calendar 加天数而不是加 n * 24h，
+     * 否则跨夏令时的那一周会多算或少算一小时。
+     */
+    fun addDays(dayStart: Long, days: Int, zone: TimeZone = TimeZone.getDefault()): Long {
+        val cal = Calendar.getInstance(zone)
+        cal.timeInMillis = dayStart
+        cal.add(Calendar.DAY_OF_MONTH, days)
+        return startOfDay(cal.timeInMillis, zone)
+    }
+
     /** 某天的起止（本地时区，跨夏令时安全） */
     fun startOfDay(timestamp: Long, zone: TimeZone = TimeZone.getDefault()): Long {
         val cal = Calendar.getInstance(zone)
@@ -161,6 +186,38 @@ object StatsAggregator {
         cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
         return cal.timeInMillis
+    }
+
+    /**
+     * 两个本地零点之间相差的自然日天数（夏令时安全）。
+     *
+     * 只按本地年/月/日计算，忽略时区偏移与夏令时造成的 23/25 小时日，
+     * 因此跨夏令时切换日也是 1 天，而不是固定 24h 算术算出来的 0 天。
+     * 语义与 ui/dday/DdayScreen.kt 的 epochDay() 换算一致。
+     *
+     * @param from 起点时间戳（通常是本地零点）
+     * @param to 终点时间戳（通常是本地零点）
+     * @return to 相对 from 的自然日差：to 在未来为正，在过去为负，同一天为 0
+     */
+    fun daysBetween(from: Long, to: Long, zone: TimeZone = TimeZone.getDefault()): Long =
+        civilDay(to, zone) - civilDay(from, zone)
+
+    /**
+     * 把时刻换算成「距 1970-01-01 的民用日序」。
+     * 只取年/月/日，忽略时分秒与时区偏移，所以夏令时切换日不会被算短或算长。
+     */
+    private fun civilDay(millis: Long, zone: TimeZone): Long {
+        val cal = Calendar.getInstance(zone)
+        cal.timeInMillis = millis
+        val year = cal.get(Calendar.YEAR)
+        val month = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val shifted = if (month <= 2) year - 1 else year
+        val era = (if (shifted >= 0) shifted else shifted - 399).toLong() / 400L
+        val yearOfEra = (shifted - era * 400L).toLong()
+        val dayOfYear = (153L * (if (month > 2) month - 3 else month + 9) + 2L) / 5L + day - 1L
+        val dayOfEra = yearOfEra * 365L + yearOfEra / 4L - yearOfEra / 100L + dayOfYear
+        return era * 146097L + dayOfEra - 719468L
     }
 
     /**

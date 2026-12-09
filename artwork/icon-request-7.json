@@ -1,0 +1,32 @@
+{
+  "requests": [
+    {
+      "prompt": "Picture 1 is the foreground mark of an app launcher icon: a green circular\ntimer ring with a sprout of two leaves growing out of its top and a small\nwhite robot at the lower right of the ring.\n\nDraw ONLY the sprout and the robot from that mark as one bold, solid, flat\npure-white silhouette on a plain, completely uniform, flat pure black\nbackground, omitting the circular ring entirely.\n\nThe sprout is two solid filled leaves on a short solid stem. The robot is a\nsmall solid filled rounded body with a solid dome head, two short solid\nantennae with round tips, two solid oval eyes and two solid stubby arms and\nlegs. Everything is filled solid white with no gradients, no shading, no\nglow, no texture, no outlines and no interior detail.\n\nThe silhouette is centered and fills about 55% of the image width with an\neven black margin on all sides.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-monochrome7",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2F68cc2cb6-f55a-4847-82ee-816a2fe4b0d6.png?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T231741Z&x-oss-expires=1462&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=00420a6566e40820221749272438e3bcdb84a88a9fc652a32f698f39ab7756ce&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/png"
+        }
+      ]
+    },
+    {
+      "prompt": "Picture 1 is the foreground mark of an app launcher icon: a green circular\ntimer ring with a sprout of two leaves growing out of its top and a small\nwhite robot at the lower right of the ring.\n\nRecreate that mark as one bold, solid, flat pure-white silhouette on a\nplain, completely uniform, flat pure black background.\n\nThe timer ring is a THICK white donut band: its inner hole is clearly much\nsmaller than its outer circle and the band is heavy, like a bold ring and\nnot a thin outline. The sprout is two solid filled leaves on a solid stem at\nthe top of the ring. The robot is a small solid filled rounded shape with a\nsolid dome head and two short solid antennae at the lower right of the\nring. Everything is filled solid white with no gradients, no shading, no\nglow, no texture, no outlines and no interior detail.\n\nThe mark is centered and fills about 60% of the image width with an even\nblack margin on all sides.\n\nThe artwork contains no lettering, no Chinese characters, no numbers and no\nwatermark.",
+      "aspect_ratio": "1:1",
+      "area": "2K",
+      "n": 1,
+      "output_format": "jpeg",
+      "output_file": "seedtime-icon-monochrome8",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp%2F2026-12-08%2F68cc2cb6-f55a-4847-82ee-816a2fe4b0d6.png?x-oss-credential=STS.Nb3FaAmFcx3E6hAQf9LfM8asE%2F20261208%2Fcn-shanghai%2Foss%2Faliyun_v4_request&x-oss-date=20261208T231741Z&x-oss-expires=1462&x-oss-security-token=CAIShgN1q6Ft5B2yfSjIr6GGDdv1gJlCz%2FGuNE7wtWZsQOlh16TYpzz2IHhMe3JhAOEcsv4ymmlW7%2F4flpx6U4dyQ0nGYdRt8pdHrh2nc4vMvZOo8KcdmoKmQ23WUkGqgpCMMrqkF4mFJbKicHaZrX9jmeMIs%2FsKkgD3X6eSgLtLM%2F41PGDhHxckaf5SIgx90rx4UVLaKfeqNDPzn2PUFzAGkwFgiGR5m8%2Fdq4%2FmnXi4tlDhzfIPrIncO4Wta9IWXK1ySNCoxud7BMGjuWxyk0Ebqfkr0fUdomia4YDAWgFrjk%2FYY7aOwLpGNxRkY6U2IalAocXnmOdw0u6pzNyvlE0cZLAPD36CGtn%2BmZOZAqyoOt8wbqn8IXfKyNyCLNys7g4tMXhBbgoSI4p7IHMoWEZwEGCDIKK3ZpsL9v8kn8NvuYFBMvodpz2AlbLirKiS2glPHGgyjj4tvTLJJp8rrP0sSKVylyYmna2pCXhbo2vd4t7QV20G02%2B2dGlUqlsz2VmWny%2BIw%2Fx3Ae0agAFpQ3EK%2FzfKHVQxWMLgvFljalAZbumHN18Ilptfr%2FV86dTfjUNyfMjXo%2FmEyBlBM7jtyOT7%2BVtewcN7Yo5JxqbedUIy5ZZ4P5RGbxyIrv28YIi3KbfvVem73rd5wEG6Bxwbp7pU8g9omBFUczWysSsC2RMxWj3vK1wwWWjHeaL0IiAA&x-oss-signature=00420a6566e40820221749272438e3bcdb84a88a9fc652a32f698f39ab7756ce&x-oss-signature-version=OSS4-HMAC-SHA256",
+          "mime_type": "image/png"
+        }
+      ]
+    }
+  ]
+}

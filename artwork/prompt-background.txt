@@ -1,0 +1,12 @@
+Picture 1 is the approved cover artwork of a Chinese Android focus-timer
+app. Produce the background layer of its launcher icon.
+
+A full-bleed square texture with no subject and no object in the middle:
+deep green-tinted near-black (#0E1210) covering the entire square, with a
+faint square grid of thin green lines evenly spaced edge to edge, low
+contrast, plus a very soft dark green radial glow centered in the frame.
+The grid runs uniformly to all four edges with no vignette darkening and
+no empty hole in the center.
+
+The artwork contains no lettering, no Chinese characters, no numbers, no
+watermark, no sprout, no ring, no robot and no other object.

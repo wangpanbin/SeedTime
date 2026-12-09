@@ -78,7 +78,8 @@ class ReminderWorker(
 
         val lastCompletedAt = ServiceLocator.sessions(context).lastCompletedAt()
         val daysSince = lastCompletedAt?.let {
-            ((today - StatsAggregator.startOfDay(it)) / StatsAggregator.DAY_MILLIS).toInt().coerceAtLeast(0)
+            // 按民用日期天数差算，跨夏令时切换日才不会少算一天、断签提醒晚一天触发
+            StatsAggregator.daysBetween(StatsAggregator.startOfDay(it), today).toInt().coerceAtLeast(0)
         }
 
         val timer = FocusTimerService.state.value
@@ -93,7 +94,8 @@ class ReminderWorker(
             .filter { it.date >= today }
             .minByOrNull { it.date }
         val daysToDday = dday?.let {
-            ((StatsAggregator.startOfDay(it.date) - today) / StatsAggregator.DAY_MILLIS).toInt()
+            // 同上：按民用日期天数差算，避免夏令时切换日少算一天导致提醒分档偏差
+            StatsAggregator.daysBetween(today, StatsAggregator.startOfDay(it.date)).toInt()
         }
 
         return Built(

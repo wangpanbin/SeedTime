@@ -1,36 +1,49 @@
 package com.binbin.seedtime.audio
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import com.binbin.seedtime.R
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * 白噪音播放器（纯程序合成）。
+ * 白噪音播放器：**预制素材优先，程序合成兜底**（Plan 原始方案）。
  *
- * 与 Plan 原始方案「生成预制素材 + 程序合成兜底」的偏离（交付时需向用户说明）：
- * 这里只保留程序合成——音频素材体积为 0，循环接缝由代码保证，不依赖任何二进制资源。
+ * 素材：res/raw 下的两段 mp3，已在制作阶段做过处理——
+ * 1. 尾部与头部交叉淡化（acrossfade），让循环点首尾是源信号的相邻样本；
+ * 2. 响度归一到 EBU R128 的 -20 LUFS，避免两条素材一个响一个轻；
+ * 3. 单声道 44.1kHz 64kbps，体积 149KB + 383KB。
  *
- * 无缝循环做法：
- * 1. 合成 6 秒单声道 44.1kHz 样本；
- * 2. 取尾部 0.5 秒，与头部 0.5 秒做**等功率交叉淡化**（sqrt 权重，总能量恒定，
- *    不会出现段落间音量塌陷），淡化结果放回头部；
- * 3. AudioTrack 用 MODE_STATIC + setLoopPoints(0, frames, -1) 无限循环，
- *    由音频硬件负责续播，不经过任何定时器，因此不会漏拍。
+ * 播放路径：MediaExtractor + MediaCodec 解码成 PCM，再用 AudioTrack 流式写入。
+ * 不用 MediaPlayer.setLooping——它每次循环要回卷重播，接缝会听出来；
+ * 也不用 AudioTrack 静态模式——静态缓冲在小内存设备上有上限，长素材会分配失败。
+ *
+ * 兜底：素材缺失或解码失败时退回程序合成，保证白噪音功能不中断。
  */
 object WhiteNoisePlayer {
 
-    enum class Preset { RAIN, LIBRARY }
+    /** 三个预制素材：雨声 / 图书馆 / 空灵（AI 生成） */
+    enum class Preset { RAIN, LIBRARY, AMBIENT }
 
     private const val SAMPLE_RATE = 44_100
-    private const val SECONDS = 6
-    private const val CROSSFADE_SECONDS = 0.5
+    private const val CHANNEL_OUT = AudioFormat.CHANNEL_OUT_MONO
 
-    /** 整体音量压得很低：白噪音只做背景，不抢注意力 */
-    private const val MAX_LEVEL = 0.5f
+    /** 整体音量压低：白噪音只做背景，不抢注意力 */
+    private const val MAX_LEVEL = 0.35f
+
+    /** 写入块大小：足够小，写线程能一直跑在播放前面，块与块之间不留缝 */
+    private const val CHUNK_SAMPLES = 8192
 
     @Volatile
     private var track: AudioTrack? = null
@@ -42,23 +55,188 @@ object WhiteNoisePlayer {
     var current: Preset? = null
         private set
 
+    /** 代际计数：切预设时让上一轮的解码线程自然作废 */
+    private val generation = AtomicInteger(0)
+
     fun isPlaying(): Boolean = playing && track != null
 
     /**
      * 开始播放。同一预设重复调用是幂等的（不会重排缓冲）。
-     * 合成 26 万个样本在 10ms 量级，直接在主线程调用没有问题。
+     * 解码在后台线程做，首次播放有几百毫秒延迟。
      */
-    fun play(preset: Preset) {
+    fun play(context: Context, preset: Preset) {
         if (playing && current == preset) return
         stop()
+        val gen = generation.incrementAndGet()
+        current = preset
+        playing = true
 
-        val samples = synthesize(preset)
-        val frames = samples.size
-        val pcm = ShortArray(frames) {
-            (samples[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+        val app = context.applicationContext
+        Thread({
+            val pcm = decodeAsset(app, preset)
+            if (gen != generation.get()) return@Thread
+            val samples = pcm ?: synthesize(preset).toPcm()
+            if (gen != generation.get()) return@Thread
+            startStream(samples, gen)
+        }, "seedtime-noise").apply { isDaemon = true }.start()
+    }
+
+    /** 停止播放：先淡出再释放，避免直接截断产生爆音。 */
+    fun stop() {
+        generation.incrementAndGet()
+        val active = track
+        track = null
+        current = null
+        playing = false
+        if (active == null) return
+        Thread({
+            fade(active, MAX_LEVEL, 0f, 300)
+            runCatching { active.stop() }
+            runCatching { active.release() }
+        }, "seedtime-noise-stop").apply { isDaemon = true }.start()
+    }
+
+    fun toggle(context: Context, preset: Preset) {
+        if (isPlaying() && current == preset) stop() else play(context, preset)
+    }
+
+    // ---- 素材解码 ----
+
+    private fun assetResId(preset: Preset): Int = when (preset) {
+        Preset.RAIN -> R.raw.seedtime_rain
+        Preset.LIBRARY -> R.raw.seedtime_library
+        Preset.AMBIENT -> R.raw.seedtime_ambient
+    }
+
+    /**
+     * 解码 res/raw 里的 mp3 为单声道 16bit PCM。
+     * 素材被压缩进 APK 时 openRawResourceFd 会返回 null，
+     * 那就落到「复制到缓存再按文件路径读」的分支。
+     */
+    private fun decodeAsset(context: Context, preset: Preset): ShortArray? {
+        val resId = assetResId(preset)
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        var tempFile: File? = null
+        try {
+            val afd = runCatching { context.resources.openRawResourceFd(resId) }.getOrNull()
+            if (afd != null) {
+                extractor.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            } else {
+                val cache = File(context.cacheDir, "noise_" + preset.name.lowercase() + ".mp3")
+                context.resources.openRawResource(resId).use { input ->
+                    FileOutputStream(cache).use { output -> input.copyTo(output) }
+                }
+                tempFile = cache
+                extractor.setDataSource(cache.absolutePath)
+            }
+
+            var audioTrack = -1
+            var mime: String? = null
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val candidate = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (candidate.startsWith("audio/")) {
+                    audioTrack = i
+                    mime = candidate
+                    break
+                }
+            }
+            if (audioTrack < 0 || mime == null) return null
+            extractor.selectTrack(audioTrack)
+
+            val trackFormat = extractor.getTrackFormat(audioTrack)
+            val channels = trackFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val sampleRate = trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+
+            val decoder = MediaCodec.createDecoderByType(mime)
+            codec = decoder
+            decoder.configure(
+                MediaFormat.createAudioFormat(mime, sampleRate, channels),
+                null, null, 0
+            )
+            decoder.start()
+
+            val info = MediaCodec.BufferInfo()
+            val bytes = ByteArrayOutputStream()
+            var inputDone = false
+            while (true) {
+                if (!inputDone) {
+                    val inIndex = decoder.dequeueInputBuffer(10_000)
+                    if (inIndex >= 0) {
+                        val inBuffer = decoder.getInputBuffer(inIndex)
+                        if (inBuffer == null) {
+                            decoder.queueInputBuffer(
+                                inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                            )
+                            inputDone = true
+                        } else {
+                            val size = extractor.readSampleData(inBuffer, 0)
+                            if (size < 0) {
+                                decoder.queueInputBuffer(
+                                    inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                                )
+                                inputDone = true
+                            } else {
+                                decoder.queueInputBuffer(
+                                    inIndex, 0, size, extractor.sampleTime, 0
+                                )
+                                extractor.advance()
+                            }
+                        }
+                    }
+                }
+                val outIndex = decoder.dequeueOutputBuffer(info, 10_000)
+                if (outIndex >= 0) {
+                    val outBuffer = decoder.getOutputBuffer(outIndex)
+                    if (outBuffer != null && info.size > 0) {
+                        outBuffer.position(info.offset)
+                        outBuffer.limit(info.offset + info.size)
+                        val chunk = ByteArray(info.size)
+                        outBuffer.get(chunk)
+                        bytes.write(chunk)
+                    }
+                    decoder.releaseOutputBuffer(outIndex, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                }
+            }
+
+            val raw = bytes.toByteArray()
+            val sampleCount = raw.size / 2
+            val shorts = ShortArray(sampleCount)
+            for (i in 0 until sampleCount) {
+                val low = raw[i * 2].toInt() and 0xFF
+                val high = raw[i * 2 + 1].toInt()
+                shorts[i] = ((high shl 8) or low).toShort()
+            }
+            if (channels >= 2) {
+                val mono = ShortArray(sampleCount / 2)
+                for (i in mono.indices) {
+                    mono[i] = ((shorts[i * 2].toInt() + shorts[i * 2 + 1].toInt()) / 2).toShort()
+                }
+                return mono
+            }
+            return shorts
+        } catch (e: Exception) {
+            android.util.Log.w("SeedTime", "白噪音素材解码失败，回退程序合成: " + e.message)
+            return null
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor.release() }
+            runCatching { tempFile?.delete() }
         }
+    }
 
-        val created = runCatching {
+    // ---- 播放 ----
+
+    private fun startStream(pcm: ShortArray, gen: Int) {
+        if (gen != generation.get()) return
+        val minBuffer = AudioTrack.getMinBufferSize(
+            SAMPLE_RATE, CHANNEL_OUT, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val bufferSize = maxOf(minBuffer, CHUNK_SAMPLES * 2 * 4)
+        val at = runCatching {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -70,56 +248,52 @@ object WhiteNoisePlayer {
                     AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setSampleRate(SAMPLE_RATE)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setChannelMask(CHANNEL_OUT)
                         .build()
                 )
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(frames * 2)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(bufferSize)
                 .build()
         }.getOrNull() ?: return
 
-        val ok = runCatching {
-            created.write(pcm, 0, frames)
-            created.setLoopPoints(0, frames, -1)
-            created.setVolume(0f)
-            created.play()
-        }.isSuccess
-
-        if (!ok) {
-            runCatching { created.release() }
+        if (gen != generation.get()) {
+            runCatching { at.release() }
             return
         }
 
-        track = created
-        current = preset
+        runCatching { at.setVolume(0f) }
+        runCatching { at.play() }
+        track = at
         playing = true
-        fade(created, 0f, MAX_LEVEL, 700)
-    }
 
-    /** 停止播放：先淡出再释放，避免直接截断产生爆音。 */
-    fun stop() {
-        val active = track ?: run {
-            current = null
-            playing = false
-            return
-        }
-        track = null
-        current = null
-        playing = false
-        Thread {
-            fade(active, MAX_LEVEL, 0f, 400)
-            runCatching { active.stop() }
-            runCatching { active.release() }
-        }.apply { isDaemon = true }.start()
-    }
+        Thread({
+            try {
+                var offset = 0
+                while (offset < pcm.size && gen == generation.get()) {
+                    val written = at.write(pcm, offset, minOf(CHUNK_SAMPLES, pcm.size - offset))
+                    if (written <= 0) break
+                    offset += written
+                }
+                // 循环：素材本身已做无缝交叉淡化，这里直接回到起点续写
+                while (gen == generation.get()) {
+                    var head = 0
+                    while (head < pcm.size && gen == generation.get()) {
+                        val written = at.write(pcm, head, minOf(CHUNK_SAMPLES, pcm.size - head))
+                        if (written <= 0) break
+                        head += written
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("SeedTime", "白噪音写入中断: " + e.message)
+            }
+        }, "seedtime-noise-writer").apply { isDaemon = true }.start()
 
-    fun toggle(preset: Preset) {
-        if (isPlaying() && current == preset) stop() else play(preset)
+        fade(at, 0f, MAX_LEVEL, 700)
     }
 
     /** 音量线性渐变。AudioTrack 的 volume 变更本身是平滑的，这里只负责分步。 */
     private fun fade(target: AudioTrack, from: Float, to: Float, millis: Long) {
-        val steps = 20
+        val steps = 18
         val stepMillis = (millis / steps).coerceAtLeast(1L)
         repeat(steps + 1) { i ->
             val level = from + (to - from) * (i.toFloat() / steps)
@@ -130,13 +304,8 @@ object WhiteNoisePlayer {
         }
     }
 
-    /**
-     * 合成一段循环素材。
-     *
-     * 音色只用一阶/二阶低通 + 缓慢幅度调制逼近，不追求采样级还原：
-     * - RAIN：宽带噪声为主，低频略重，叠一层 0.07Hz 的起伏，像雨势忽大忽小；
-     * - LIBRARY：强低通后的闷响，接近图书馆空调与远处人声的底噪。
-     */
+    // ---- 兜底：程序合成 ----
+
     private fun synthesize(preset: Preset): FloatArray {
         val total = SAMPLE_RATE * SECONDS
         val crossfade = (SAMPLE_RATE * CROSSFADE_SECONDS).toInt()
@@ -155,21 +324,24 @@ object WhiteNoisePlayer {
             val lfo = when (preset) {
                 Preset.RAIN -> 1f + 0.15f * sin(2f * PI.toFloat() * 0.07f * seconds).toFloat()
                 Preset.LIBRARY -> 1f + 0.10f * sin(2f * PI.toFloat() * 0.13f * seconds).toFloat()
+                Preset.AMBIENT -> 1f + 0.12f * sin(2f * PI.toFloat() * 0.09f * seconds).toFloat()
             }
             raw[i] = (low * 0.8f + lower * 0.7f) * gain * lfo * 0.35f
         }
 
-        // 等功率交叉淡化：头部 0.5 秒 = 尾部 0.5 秒淡出 + 头部 0.5 秒淡入。
-        // sqrt 权重保证两段叠加后的总能量恒定，循环点不会出现音量塌陷或爆音。
         val out = raw.copyOf()
         for (i in 0 until crossfade) {
             val t = i.toFloat() / crossfade
-            val fadeOut = sqrt(1f - t)
-            val fadeIn = sqrt(t)
-            out[i] = raw[total - crossfade + i] * fadeOut + raw[i] * fadeIn
+            out[i] = raw[total - crossfade + i] * sqrt(1f - t) + raw[i] * sqrt(t)
         }
         return out
     }
 
-    private val PRESET_SEED = intArrayOf(20261208, 20261209)
+    private fun FloatArray.toPcm(): ShortArray = ShortArray(size) {
+        (this[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
+    }
+
+    private const val SECONDS = 6
+    private const val CROSSFADE_SECONDS = 0.5
+    private val PRESET_SEED = intArrayOf(20261208, 20261209, 20261210)
 }

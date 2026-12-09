@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.lang.ref.WeakReference
 import java.util.Locale
 import com.binbin.seedtime.R
 import com.binbin.seedtime.di.ServiceLocator
@@ -58,8 +59,26 @@ import com.binbin.seedtime.ui.theme.TextSecondary
  */
 class LockActivity : ComponentActivity() {
 
+    companion object {
+        /**
+         * 当前存活的锁机界面（弱引用）。
+         *
+         * 紧急退出可能从首页触发，此时触发方的 context 是 MainActivity，
+         * 拿不到另一个任务里的 LockActivity。解除锁定后必须显式把它收起，
+         * 否则会留下一个覆盖全屏、无人可操作的界面。
+         */
+        private var currentRef: WeakReference<LockActivity>? = null
+
+        /** 收起当前锁机界面；没有存活实例时什么也不做 */
+        fun finishCurrent() {
+            currentRef?.get()?.finish()
+            currentRef = null
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        currentRef = WeakReference(this)
         // 锁机时屏幕常亮
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -72,6 +91,12 @@ class LockActivity : ComponentActivity() {
                 LockScreen(onFinished = { finish() })
             }
         }
+    }
+
+    override fun onDestroy() {
+        // 只清理自己：finishCurrent 可能已经清过，另一个实例也可能已接管
+        if (currentRef?.get() === this) currentRef = null
+        super.onDestroy()
     }
 }
 

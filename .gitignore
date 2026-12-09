@@ -10,12 +10,31 @@ build/
 local.properties
 .idea/
 
+# release 签名密钥（严禁入库）
+app/seedtime-release.jks
+*.jks
+*.keystore
+
 # 系统与临时产物
 .DS_Store
 Thumbs.db
 *.hprof
 *.log
 build-log-*.txt
+
+# 图标素材的历史中间产物（可随时重跑生成）
+artwork/scratch/
+artwork/apk-check/
+artwork/preview/
+
+# tools/ 下的真机数据副本、DataStore 转储、导出文件与截图（严禁入库）
+# 这些文件由 tools/ 下的调试脚本从真机导出，含用户真实专注/违规记录与屏幕内容
+# *.db* 覆盖 Room 的 -wal/-shm 边车文件；*.png 覆盖 ui.py shot <任意文件名>
+tools/*.db*
+tools/*.pb
+tools/*.png
+tools/*.json
+tools/*.csv
 
 # Gradle wrapper 必须入库（全局 gitignore 里通常有 *.jar，这里显式放行）
 !gradle/wrapper/gradle-wrapper.jar
