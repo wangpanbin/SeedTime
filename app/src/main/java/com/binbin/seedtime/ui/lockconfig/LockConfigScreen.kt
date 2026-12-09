@@ -58,6 +58,7 @@ import com.binbin.seedtime.R
 import com.binbin.seedtime.data.repo.LockTier
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.service.LockAdminReceiver
+import com.binbin.seedtime.service.lock.ScheduledLockScheduler
 import com.binbin.seedtime.ui.theme.DangerRed
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentInk
@@ -97,6 +98,9 @@ fun LockConfigScreen(onBack: () -> Unit) {
     val whitelist by settings.lockWhitelist.collectAsState(initial = emptySet())
     val escapeLimit by settings.escapeLimitPerDay.collectAsState(initial = 3)
     val quoteEnabled by settings.quoteEnabled.collectAsState(initial = true)
+    val scheduledLockEnabled by settings.scheduledLockEnabled.collectAsState(initial = false)
+    val scheduledLockStart by settings.scheduledLockStart.collectAsState(initial = 23 * 60)
+    val scheduledLockEnd by settings.scheduledLockEnd.collectAsState(initial = 7 * 60)
 
     var pinConfigured by remember { mutableStateOf(false) }
     var adminActive by remember { mutableStateOf(false) }
@@ -141,10 +145,23 @@ fun LockConfigScreen(onBack: () -> Unit) {
                 SwitchRow(
                     title = stringResource(R.string.settings_lock_enabled),
                     checked = lockEnabled,
+                    // 未设置紧急退出 PIN 时不允许打开锁机
+                    enabled = lockEnabled || pinConfigured,
                     onCheckedChange = { value ->
-                        scope.launch { settings.setLockEnabled(value) }
+                        scope.launch {
+                            settings.setLockEnabled(value)
+                            pinConfigured = settings.isEscapePinConfigured()
+                        }
                     }
                 )
+                if (!pinConfigured) {
+                    Text(
+                        text = stringResource(R.string.lock_need_pin),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextTertiary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             ConfigCard {
@@ -197,6 +214,7 @@ fun LockConfigScreen(onBack: () -> Unit) {
 
             ConfigCard {
                 SectionTitle(text = stringResource(R.string.settings_escape_limit))
+                // 两页共用同一量程：下限是 1，两处看到的数字不会打架
                 LimitRow(
                     values = 1..5,
                     selected = escapeLimit,
@@ -211,6 +229,80 @@ fun LockConfigScreen(onBack: () -> Unit) {
                         scope.launch { settings.setEscapeLimitPerDay(value) }
                     }
                 )
+            }
+
+            // 定时锁机：每日窗口，支持跨零点（23:00 → 次日 07:00）
+            ConfigCard {
+                SwitchRow(
+                    title = stringResource(R.string.scheduled_lock_enabled),
+                    checked = scheduledLockEnabled,
+                    enabled = scheduledLockEnabled || pinConfigured,
+                    onCheckedChange = { value ->
+                        scope.launch {
+                            settings.setScheduledLockEnabled(value)
+                            if (value) {
+                                ScheduledLockScheduler.schedule(context)
+                            } else {
+                                settings.setScheduledLockEngaged(false)
+                                ScheduledLockScheduler.cancel(context)
+                            }
+                        }
+                    }
+                )
+                if (scheduledLockEnabled) {
+                    LimitRow(
+                        values = 0..11,
+                        selected = scheduledLockStart / 60,
+                        onSelect = { hour ->
+                            scope.launch {
+                                settings.setScheduledLockWindow(hour * 60, scheduledLockEnd)
+                            }
+                        }
+                    )
+                    LimitRow(
+                        values = 12..23,
+                        selected = scheduledLockStart / 60,
+                        onSelect = { hour ->
+                            scope.launch {
+                                settings.setScheduledLockWindow(hour * 60, scheduledLockEnd)
+                            }
+                        }
+                    )
+                    LimitRow(
+                        values = 0..11,
+                        selected = scheduledLockEnd / 60,
+                        onSelect = { hour ->
+                            scope.launch {
+                                settings.setScheduledLockWindow(scheduledLockStart, hour * 60)
+                            }
+                        }
+                    )
+                    LimitRow(
+                        values = 12..23,
+                        selected = scheduledLockEnd / 60,
+                        onSelect = { hour ->
+                            scope.launch {
+                                settings.setScheduledLockWindow(scheduledLockStart, hour * 60)
+                            }
+                        }
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.scheduled_lock_window,
+                            formatHour(scheduledLockStart),
+                            formatHour(scheduledLockEnd)
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Accent,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.scheduled_lock_deviation),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextTertiary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                    )
+                }
             }
 
             ConfigCard {
@@ -457,8 +549,7 @@ private fun ConfigCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
+private fun SectionTitle(text: String) {    Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
         color = TextTertiary,
@@ -466,8 +557,16 @@ private fun SectionTitle(text: String) {
     )
 }
 
+private fun formatHour(minuteOfDay: Int): String =
+    String.format(Locale.CHINA, "%02d:00", minuteOfDay / 60)
+
 @Composable
-private fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -480,7 +579,7 @@ private fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean
             color = TextPrimary,
             modifier = Modifier.weight(1f)
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
     }
 }
 

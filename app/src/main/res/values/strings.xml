@@ -13,10 +13,12 @@
     <string name="action_edit">编辑</string>
     <string name="action_back">返回</string>
     <string name="action_reset">重置</string>
+    <string name="action_close">关闭</string>
 
     <!-- 导航 -->
     <string name="nav_home">首页</string>
     <string name="nav_stats">账本</string>
+    <string name="nav_task">任务</string>
     <string name="nav_achievement">成就</string>
     <string name="nav_settings">设置</string>
 
@@ -239,6 +241,8 @@
     <!-- 通知 -->
     <string name="notification_timer_title">专注进行中</string>
     <string name="notification_timer_text">保持专注，时间在流逝</string>
+    <string name="notification_timer_paused_title">专注已暂停</string>
+    <string name="notification_timer_paused_text">恢复后接着剩余时间继续</string>
     <string name="notification_channel_timer">计时中</string>
     <string name="notification_channel_timer_desc">专注计时进行中的常驻通知</string>
     <string name="notification_channel_reminder">学习提醒</string>
@@ -285,4 +289,141 @@
     <string name="accessibility_service_label">种时光 锁机拦截</string>
     <string name="accessibility_service_description">用于在你专注期间检测是否切出了白名单应用，并遮挡后送回桌面。不读取屏幕内容，不上传任何数据。</string>
     <string name="device_admin_label">种时光 防卸载</string>
+
+    <!-- 任务体系 -->
+    <string name="task_title">任务</string>
+    <string name="task_add">添加</string>
+    <string name="task_add_hint">记一件要做的事</string>
+    <string name="task_empty">还没有任务，先记一条到收集箱</string>
+    <string name="task_section_today">今天</string>
+    <string name="task_section_later">以后</string>
+    <string name="task_section_done">已完成</string>
+    <string name="task_section_repeat">重复任务</string>
+    <string name="task_inbox">收集箱</string>
+    <string name="task_projects">项目</string>
+    <string name="task_review">每周回顾</string>
+    <string name="task_new">新建任务</string>
+    <string name="task_edit">编辑任务</string>
+    <string name="task_delete">删除任务</string>
+    <string name="task_delete_confirm">确认删除「%1$s」？</string>
+    <string name="task_delete_confirm_subtasks">确认删除「%1$s」？同时会删掉 %2$d 个子任务。</string>
+    <string name="task_title_label">标题</string>
+    <string name="task_note">备注</string>
+    <string name="task_project">项目</string>
+    <string name="task_subject">科目</string>
+    <string name="task_none">无</string>
+    <string name="task_pomodoros">%1$d 个番茄</string>
+    <string name="task_pomodoros_label">预计番茄数</string>
+    <string name="task_due">截止日</string>
+    <string name="task_due_today">今天</string>
+    <string name="task_due_tomorrow">明天</string>
+    <string name="task_due_yesterday">昨天</string>
+    <string name="task_due_clear">无截止日</string>
+    <string name="task_start_focus">专注</string>
+    <string name="task_progress">%1$d/%2$d 子任务</string>
+    <string name="task_subtask">子任务</string>
+    <string name="task_subtask_add_hint">添加子任务</string>
+    <string name="task_repeat_daily">每天重复</string>
+    <string name="task_repeat_hint">模板每天展开一条到今天的清单</string>
+    <string name="inbox_empty">收集箱是空的</string>
+    <string name="inbox_convert">转为任务</string>
+    <string name="inbox_delete">删除</string>
+
+    <!-- 项目 -->
+    <string name="project_new">新建项目</string>
+    <string name="project_name">项目名称</string>
+    <string name="project_empty">还没有项目</string>
+    <string name="project_active">进行中</string>
+    <string name="project_archived">已完成与归档</string>
+    <string name="project_progress">%1$d/%2$d 完成</string>
+    <string name="project_complete">标记完成</string>
+    <string name="project_archive">归档</string>
+    <string name="project_restore">恢复进行中</string>
+    <string name="project_delete">删除项目</string>
+    <string name="project_delete_note">项目下的任务会保留，只是不再挂在这个项目下。</string>
+
+    <!-- 每周回顾 -->
+    <string name="review_completed">本周完成 %1$d 项</string>
+    <string name="review_stalled">没推进 %1$d 项</string>
+    <string name="review_stalled_item">%1$s（断档 %2$d 天）</string>
+    <string name="review_focus">专注</string>
+    <string name="review_focus_total">总时长 %1$d 分钟</string>
+    <string name="review_active_days">有记录 %1$d 天</string>
+    <string name="review_best_day">最高产的一天：%1$s，%2$d 分钟</string>
+    <string name="review_none">无</string>
+    <string name="review_answers">我的小结</string>
+    <string name="review_answers_wins">本周收获</string>
+    <string name="review_answers_blockers">卡住的地方</string>
+    <string name="review_answers_next">下周打算</string>
+    <string name="review_answers_note">备注</string>
+    <string name="review_saved">已保存</string>
+    <string name="review_export">导出 Markdown</string>
+    <string name="review_export_done">报告已导出</string>
+    <string name="review_export_failed">导出失败</string>
+    <string name="review_history">过往回顾</string>
+    <string name="notification_reminder_review">该做每周回顾了</string>
+    <string name="notification_reminder_review_body">花几分钟看看这周完成了什么、卡在哪里。</string>
+    <string name="settings_remind_review">每周回顾提醒</string>
+
+    <!-- 暂停 / 补录 / 记录 -->
+    <string name="home_pause">暂停</string>
+    <string name="home_resume">继续</string>
+    <string name="home_paused">已暂停</string>
+    <string name="home_break_with_pauses">休息中 · 本次暂停 %1$d 次</string>
+    <string name="lock_paused">已暂停</string>
+    <string name="record_source_live">实时</string>
+    <string name="record_source_backfill">补录</string>
+    <string name="record_pauses">暂停 %1$d 次</string>
+    <string name="record_rename">改名字</string>
+    <string name="record_rename_hint">这一次在做什么</string>
+    <string name="backfill">补录</string>
+    <string name="backfill_title">补录一段专注</string>
+    <string name="backfill_date">日期</string>
+    <string name="backfill_minutes">时长（分钟）</string>
+    <string name="backfill_today">今天</string>
+    <string name="backfill_yesterday">昨天</string>
+    <string name="backfill_day_before">前天</string>
+    <string name="backfill_saved">已补录</string>
+    <string name="backfill_subject">科目</string>
+    <string name="backfill_hour">小时</string>
+    <string name="stats_recent">最近记录</string>
+
+    <!-- 时长目标与时段分布 -->
+    <string name="stats_hours_title">时段分布</string>
+    <string name="stats_hours_empty">这个区间还没有记录</string>
+    <string name="stats_hours_peak">最集中的时段：%1$d 点</string>
+    <string name="stats_goal_title">时长目标</string>
+    <string name="stats_goal_day">每日</string>
+    <string name="stats_goal_week">每周</string>
+    <string name="stats_goal_month">每月</string>
+    <string name="stats_goal_value">%1$d 分钟</string>
+    <string name="stats_goal_unset">未设</string>
+    <string name="stats_goal_achieved">已达标</string>
+    <string name="stats_goal_remaining">还差 %1$d 分钟</string>
+    <string name="settings_goals">时长目标</string>
+    <string name="settings_habit_window">习惯提醒时段</string>
+    <string name="settings_habit_start">开始（小时）</string>
+    <string name="settings_habit_end">结束（小时）</string>
+
+    <!-- 定时锁机 -->
+    <string name="scheduled_lock">定时锁机</string>
+    <string name="scheduled_lock_enabled">定时锁机</string>
+    <string name="scheduled_lock_window">每日 %1$s – %2$s</string>
+    <string name="scheduled_lock_deviation">后台每 15 分钟检查一次，最晚可能晚 15 分钟生效</string>
+    <string name="scheduled_lock_title">定时锁机进行中</string>
+    <string name="scheduled_lock_window_line">窗口 %1$s – %2$s</string>
+    <string name="scheduled_lock_notification_title">定时锁机已开启</string>
+    <string name="scheduled_lock_notification_text">%1$s – %2$s 期间限制非白名单应用</string>
+    <string name="scheduled_lock_start">开始（小时）</string>
+    <string name="scheduled_lock_end">结束（小时）</string>
+    <string name="lock_need_pin">需要先设置紧急退出 PIN</string>
+
+    <!-- 导入确认 -->
+    <string name="import_confirm_title">确认导入</string>
+    <string name="import_confirm_counts">专注 %1$d 条 · 任务 %2$d 条 · 项目 %3$d 个 · 子任务 %4$d 条 · 收集箱 %5$d 条 · 回顾 %6$d 条 · 科目 %7$d 个 · D-Day %8$d 个 · 成就 %9$d 条</string>
+    <string name="import_confirm_message">导入会清空并重建现有数据，下面是即将被清空的内容：</string>
+    <string name="import_confirm_chain_note">导入后会重算整条哈希链，因此导入不能当作防篡改证据。</string>
+    <string name="import_confirm_yes">继续导入</string>
+    <string name="whitelist_search">搜索应用</string>
+    <string name="subject_edit">编辑科目</string>
 </resources>

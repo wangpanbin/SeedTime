@@ -89,6 +89,13 @@ object EscapeDialog {
         settings.consumeEscape(today)
         // 紧急退出同样作废本次专注并中断连击
         FocusTimerService.current()?.stopTimer(verifiedEscape = true)
+        // 定时锁机也要一并解除：否则 PIN 过了、专注也停了，人还在锁机里
+        if (settings.isScheduledLockEngaged()) {
+            settings.setScheduledLockEngaged(false)
+            com.binbin.seedtime.service.LockRuntime.setActive(false)
+            com.binbin.seedtime.service.LockAccessibilityService.instance?.setLockActive(false)
+            com.binbin.seedtime.service.lock.ScheduledLockNotifier.cancel(context)
+        }
         return EscapeResult(true, R.string.escape_success)
     }
 

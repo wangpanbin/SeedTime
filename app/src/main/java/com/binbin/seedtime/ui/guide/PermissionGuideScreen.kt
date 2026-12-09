@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,13 +72,15 @@ import com.binbin.seedtime.ui.theme.TextTertiary
 fun PermissionGuideScreen(onBack: () -> Unit) {
     val context = LocalContext.current
 
-    var accessibilityOn by remember { mutableStateOf(LockAccessibilityService.available) }
+    // 无障碍服务状态由 StateFlow 推送：用户在系统设置里开关后，界面立刻更新
+    val accessibilityOn by LockAccessibilityService.availableFlow.collectAsState()
     var notificationOn by remember { mutableStateOf(notificationGranted(context)) }
     var adminOn by remember { mutableStateOf(LockAdminReceiver.isActive(context)) }
 
-    // 用户去系统设置里改完再回来时，状态必须重新读
+    // 用户去系统设置里改完再回来时，状态必须重新读。
+    // 通知与设备管理员由系统侧持有，拿不到可观察状态，只能在回到前台时重读；
+    // 无障碍服务不在此列——它已经由上面的 StateFlow 推着走。
     RefreshOnResume {
-        accessibilityOn = LockAccessibilityService.available
         notificationOn = notificationGranted(context)
         adminOn = LockAdminReceiver.isActive(context)
     }

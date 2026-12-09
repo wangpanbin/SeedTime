@@ -1,0 +1,463 @@
+package com.binbin.seedtime.ui.task
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.binbin.seedtime.R
+import com.binbin.seedtime.data.db.TaskEntity
+import com.binbin.seedtime.di.ServiceLocator
+import com.binbin.seedtime.domain.stats.StatsAggregator
+import com.binbin.seedtime.domain.task.TaskBucket
+import com.binbin.seedtime.domain.task.TaskRules
+import com.binbin.seedtime.domain.task.TaskStatus
+import com.binbin.seedtime.ui.components.SectionCard
+import com.binbin.seedtime.ui.components.ThinDivider
+import com.binbin.seedtime.ui.theme.Accent
+import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.SurfaceHigh
+import com.binbin.seedtime.ui.theme.TextPrimary
+import com.binbin.seedtime.ui.theme.TextSecondary
+import com.binbin.seedtime.ui.theme.TextTertiary
+import kotlinx.coroutines.launch
+
+/**
+ * 任务页（底部第五个页签）。
+ *
+ * 首页一个字不改：不想用任务时依然三秒开始专注。
+ * 收集箱、项目、每周回顾都是这里的二级页，底部栏不会再变长。
+ */
+@Composable
+@android.annotation.SuppressLint("LocalContextGetResourceValueCall")
+fun TasksScreen(
+    onOpenInbox: () -> Unit,
+    onOpenProjects: () -> Unit,
+    onOpenReview: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repo = remember { ServiceLocator.tasks(context) }
+
+    val tasks by repo.tasks.collectAsState(initial = emptyList())
+    val subtasks by repo.subtasks.collectAsState(initial = emptyList())
+    val projects by repo.projects.collectAsState(initial = emptyList())
+    val inbox by repo.inbox.collectAsState(initial = emptyList())
+    val subjects by ServiceLocator.subjects(context).subjects.collectAsState(initial = emptyList())
+
+    var quickAdd by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<TaskEntity?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<TaskEntity?>(null) }
+
+    // 打开任务页时把到期的重复模板展开成今天的实例（幂等）
+    LaunchedEffect(Unit) {
+        runCatching { repo.expandRepeatingTasks(TaskUi.todayStart()) }
+    }
+
+    val todayStart = StatsAggregator.startOfDay(System.currentTimeMillis())
+    val todayEnd = StatsAggregator.nextDay(todayStart)
+    val now = System.currentTimeMillis()
+
+    val activeTasks = tasks.filterNot { it.isTemplate }
+    val buckets = activeTasks.groupBy { task ->
+            TaskRules.bucket(
+                task = task.toSnapshotForBucket(),
+                todayEnd = todayEnd,
+                now = now
+            )
+        }
+    val todayTasks = buckets[TaskBucket.TODAY].orEmpty()
+    val laterTasks = buckets[TaskBucket.LATER].orEmpty()
+    val doneTasks = buckets[TaskBucket.DONE].orEmpty().sortedByDescending { it.completedAt ?: 0L }
+    val templates = tasks.filter { it.isTemplate }
+
+    val projectName = { id: Long? -> projects.firstOrNull { it.id == id }?.name }
+    val subjectName = { id: Long? -> subjects.firstOrNull { it.id == id }?.name }
+    val progressText = { task: TaskEntity ->
+        val subs = subtasks.filter { it.taskId == task.id }
+        if (subs.isEmpty()) null
+        else context.getString(R.string.task_progress, subs.count { it.done }, subs.size)
+    }
+
+    fun submitQuickAdd() {
+        val title = quickAdd
+        if (title.isBlank()) return
+        scope.launch {
+            repo.addInboxItem(title)
+            quickAdd = ""
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Bg)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 12.dp, bottom = 28.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.task_title),
+            style = MaterialTheme.typography.headlineSmall,
+            color = TextPrimary
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        // 快速记录：先进收集箱，不必等到想开始做事时才打开应用
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = quickAdd,
+                onValueChange = { quickAdd = it },
+                placeholder = { Text(stringResource(R.string.task_add_hint)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submitQuickAdd() })
+            )
+            TextButton(onClick = { submitQuickAdd() }) {
+                Text(stringResource(R.string.task_add), color = Accent)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EntryChip(
+                label = stringResource(R.string.task_inbox),
+                count = inbox.size,
+                onClick = onOpenInbox
+            )
+            EntryChip(
+                label = stringResource(R.string.task_projects),
+                count = projects.count { it.status == "ACTIVE" },
+                onClick = onOpenProjects
+            )
+            EntryChip(
+                label = stringResource(R.string.task_review),
+                count = 0,
+                onClick = onOpenReview
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        if (tasks.isEmpty()) {
+            Text(
+                text = stringResource(R.string.task_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextTertiary,
+                modifier = Modifier.padding(vertical = 24.dp)
+            )
+        }
+
+        TaskSection(
+            title = stringResource(R.string.task_section_today),
+            tasks = todayTasks,
+            projectName = projectName,
+            subjectName = subjectName,
+            progressText = progressText,
+            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
+            onClick = { editing = it },
+            onFocus = { task ->
+                scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
+            }
+        )
+
+        TaskSection(
+            title = stringResource(R.string.task_section_later),
+            tasks = laterTasks,
+            projectName = projectName,
+            subjectName = subjectName,
+            progressText = progressText,
+            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
+            onClick = { editing = it },
+            onFocus = { task ->
+                scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
+            }
+        )
+
+        if (templates.isNotEmpty()) {
+            TaskSection(
+                title = stringResource(R.string.task_section_repeat),
+                tasks = templates,
+                projectName = projectName,
+                subjectName = subjectName,
+                progressText = { null },
+                onToggle = { _, _ -> },
+                onClick = { editing = it },
+                onFocus = null
+            )
+        }
+
+        TaskSection(
+            title = stringResource(R.string.task_section_done),
+            tasks = doneTasks,
+            projectName = projectName,
+            subjectName = subjectName,
+            progressText = progressText,
+            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
+            onClick = { editing = it },
+            onFocus = null
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        TextButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.task_new), color = Accent)
+        }
+    }
+
+    if (creating) {
+        TaskEditorDialog(
+            task = null,
+            projects = projects,
+            subjects = subjects,
+            subtasks = emptyList(),
+            onDismiss = { creating = false },
+            onSave = { draft ->
+                scope.launch {
+                    repo.addTask(
+                        title = draft.title,
+                        note = draft.note,
+                        projectId = draft.projectId,
+                        subjectId = draft.subjectId,
+                        plannedPomodoros = draft.pomodoros,
+                        dueAt = draft.dueAt,
+                        repeatRule = if (draft.repeatDaily) com.binbin.seedtime.domain.task.RepeatRule.DAILY
+                        else com.binbin.seedtime.domain.task.RepeatRule.NONE
+                    )
+                    creating = false
+                }
+            },
+            onDelete = null,
+            onAddSubtask = { _ -> },
+            onToggleSubtask = { _, _ -> },
+            onDeleteSubtask = { _ -> },
+            onStartFocus = null
+        )
+    }
+
+    editing?.let { task ->
+        TaskEditorDialog(
+            task = task,
+            projects = projects,
+            subjects = subjects,
+            subtasks = subtasks.filter { it.taskId == task.id },
+            onDismiss = { editing = null },
+            onSave = { draft ->
+                scope.launch {
+                    repo.updateTask(
+                        task.copy(
+                            title = draft.title,
+                            note = draft.note,
+                            projectId = draft.projectId,
+                            subjectId = draft.subjectId,
+                            plannedPomodoros = draft.pomodoros,
+                            dueAt = draft.dueAt,
+                            repeatRule = if (draft.repeatDaily) {
+                                com.binbin.seedtime.domain.task.RepeatRule.DAILY.key
+                            } else {
+                                com.binbin.seedtime.domain.task.RepeatRule.NONE.key
+                            },
+                            isTemplate = draft.repeatDaily
+                        )
+                    )
+                    editing = null
+                }
+            },
+            onDelete = { deleting = task },
+            onAddSubtask = { title -> scope.launch { repo.addSubtask(task.id, title) } },
+            onToggleSubtask = { subtask, done ->
+                scope.launch { repo.toggleSubtask(task.id, subtask.id, done) }
+            },
+            onDeleteSubtask = { subtask -> scope.launch { repo.deleteSubtask(task.id, subtask.id) } },
+            onStartFocus = if (TaskRules.canStartFocus(task.toSnapshotForBucket())) {
+                { scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) } }
+            } else null
+        )
+    }
+
+    deleting?.let { task ->
+        val subCount = subtasks.count { it.taskId == task.id }
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.task_delete)) },
+            text = {
+                Text(
+                    if (subCount > 0) {
+                        stringResource(R.string.task_delete_confirm_subtasks, task.title, subCount)
+                    } else {
+                        stringResource(R.string.task_delete_confirm, task.title)
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        repo.deleteTask(task.id)
+                        deleting = null
+                        editing = null
+                    }
+                }) {
+                    Text(stringResource(R.string.task_delete), color = com.binbin.seedtime.ui.theme.DangerRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) {
+                    Text(stringResource(R.string.action_cancel), color = TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+/** 任务分区。空分区不显示标题，界面只留结论。 */
+@Composable
+private fun TaskSection(
+    title: String,
+    tasks: List<TaskEntity>,
+    projectName: (Long?) -> String?,
+    subjectName: (Long?) -> String?,
+    progressText: (TaskEntity) -> String?,
+    onToggle: (TaskEntity, Boolean) -> Unit,
+    onClick: (TaskEntity) -> Unit,
+    onFocus: ((TaskEntity) -> Unit)?
+) {
+    if (tasks.isEmpty()) return
+    val context = LocalContext.current
+    Spacer(Modifier.height(10.dp))
+    SectionCard(title = "$title（${tasks.size}）") {
+        tasks.forEachIndexed { index, task ->
+            if (index > 0) ThinDivider()
+            TaskRow(
+                task = task,
+                subtitle = TaskUi.subtitle(
+                    context = context,
+                    task = task,
+                    projectName = projectName(task.projectId),
+                    subjectName = subjectName(task.subjectId),
+                    progress = progressText(task)
+                ),
+                onToggle = { onToggle(task, it) },
+                onClick = { onClick(task) },
+                onFocus = onFocus?.let { focus -> { focus(task) } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskRow(
+    task: TaskEntity,
+    subtitle: String?,
+    onToggle: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onFocus: (() -> Unit)?
+) {
+    val done = TaskStatus.from(task.status) == TaskStatus.DONE
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = done,
+            onCheckedChange = onToggle,
+            colors = CheckboxDefaults.colors(checkedColor = Accent)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = task.title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (done) TextTertiary else TextPrimary,
+                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextTertiary
+                )
+            }
+        }
+        if (onFocus != null) {
+            TextButton(onClick = onFocus) {
+                Text(stringResource(R.string.task_start_focus), color = Accent)
+            }
+        }
+    }
+}
+
+/** 二级页入口小胶囊 */
+@Composable
+private fun EntryChip(label: String, count: Int, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .background(SurfaceHigh, RoundedCornerShape(12.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (count > 0) "$label $count" else label,
+            style = MaterialTheme.typography.labelLarge,
+            color = TextSecondary
+        )
+    }
+}
+
+/** 只给分区判定用的领域快照 */
+private fun TaskEntity.toSnapshotForBucket() = com.binbin.seedtime.domain.task.TaskSnapshot(
+    id = id,
+    title = title,
+    status = TaskStatus.from(status),
+    projectId = projectId,
+    subjectId = subjectId,
+    dueAt = dueAt,
+    createdAt = createdAt,
+    completedAt = completedAt,
+    isTemplate = isTemplate,
+    templateId = templateId,
+    plannedPomodoros = plannedPomodoros
+)

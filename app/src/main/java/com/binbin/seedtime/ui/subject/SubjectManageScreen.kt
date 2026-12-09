@@ -73,6 +73,8 @@ fun SubjectManageScreen(onBack: () -> Unit) {
     var pendingDelete by remember { mutableStateOf<SubjectEntity?>(null) }
     var pendingAdd by remember { mutableStateOf<SubjectDraft?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<SubjectEntity?>(null) }
+    var pendingEdit by remember { mutableStateOf<Pair<SubjectEntity, SubjectDraft>?>(null) }
 
     BackHandler(onBack = onBack)
 
@@ -92,6 +94,13 @@ fun SubjectManageScreen(onBack: () -> Unit) {
         val draft = pendingAdd ?: return@LaunchedEffect
         repository.add(draft.name, draft.colorHex)
         pendingAdd = null
+    }
+
+    // 改名字与颜色：不必删了重建（用户故事 54）
+    LaunchedEffect(pendingEdit) {
+        val (subject, draft) = pendingEdit ?: return@LaunchedEffect
+        repository.update(subject.copy(name = draft.name, colorHex = draft.colorHex))
+        pendingEdit = null
     }
 
     Column(
@@ -125,6 +134,7 @@ fun SubjectManageScreen(onBack: () -> Unit) {
                 items(items = subjects, key = { it.id }) { subject ->
                     SubjectRow(
                         subject = subject,
+                        onEdit = { editTarget = subject },
                         onDelete = { deleteTarget = subject }
                     )
                     HorizontalDivider(color = Outline)
@@ -173,7 +183,10 @@ fun SubjectManageScreen(onBack: () -> Unit) {
     }
 
     if (showAddDialog) {
-        AddSubjectDialog(
+        SubjectDialog(
+            title = stringResource(R.string.subject_add),
+            initialName = "",
+            initialColor = PRESET_COLORS.first(),
             onDismiss = { showAddDialog = false },
             onConfirm = { name, colorHex ->
                 pendingAdd = SubjectDraft(name = name, colorHex = colorHex)
@@ -181,25 +194,41 @@ fun SubjectManageScreen(onBack: () -> Unit) {
             }
         )
     }
+
+    editTarget?.let { subject ->
+        SubjectDialog(
+            title = stringResource(R.string.subject_edit),
+            initialName = subject.name,
+            initialColor = subject.colorHex,
+            onDismiss = { editTarget = null },
+            onConfirm = { name, colorHex ->
+                pendingEdit = subject to SubjectDraft(name = name, colorHex = colorHex)
+                editTarget = null
+            }
+        )
+    }
 }
 
 /**
- * 新增科目对话框：名称必填，颜色从预置科目色板里挑。
+ * 新增 / 编辑科目对话框：名称必填，颜色从预置科目色板里挑。
  */
 @Composable
-private fun AddSubjectDialog(
+private fun SubjectDialog(
+    title: String,
+    initialName: String,
+    initialColor: String,
     onDismiss: () -> Unit,
     onConfirm: (String, String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var selectedColor by remember { mutableStateOf(PRESET_COLORS.first()) }
+    var name by remember { mutableStateOf(initialName) }
+    var selectedColor by remember { mutableStateOf(initialColor) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Surface,
         title = {
             Text(
-                text = stringResource(R.string.subject_add),
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary
             )
@@ -252,12 +281,14 @@ private fun AddSubjectDialog(
 @Composable
 private fun SubjectRow(
     subject: SubjectEntity,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val builtinHint: String = stringResource(R.string.subject_builtin)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onEdit)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -62,6 +62,7 @@ import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
+import com.binbin.seedtime.ui.theme.WarnAmber
 import kotlinx.coroutines.launch
 
 /**
@@ -88,6 +89,12 @@ fun HomeScreen(
 
     var selectedMinutes by remember { mutableIntStateOf(25) }
     var selectedSubjectId by remember { mutableStateOf<Long?>(null) }
+    var pinConfigured by remember { mutableStateOf(false) }
+
+    // 锁机开关的前置条件只能读一次快照（PIN 只存哈希，没有可观察的 flow）
+    LaunchedEffect(Unit) {
+        pinConfigured = settings.isEscapePinConfigured()
+    }
 
     // 一键时长被改动后，当前选择若已失效则回到第一个
     LaunchedEffect(oneTap) {
@@ -101,7 +108,8 @@ fun HomeScreen(
     // （无障碍服务与计时服务的就位顺序不确定，不能只看其中一个）
     val lockEngaged = running && (timer.lockActive || LockRuntime.active)
     val selectedSubject = subjects.firstOrNull { it.id == selectedSubjectId }
-    val serviceAlive = LockAccessibilityService.available
+    // 订阅服务可用状态：用户在系统设置里开关无障碍服务后，界面立刻跟着变
+    val serviceAlive by LockAccessibilityService.availableFlow.collectAsState()
 
     Column(
         modifier = Modifier
@@ -144,8 +152,11 @@ fun HomeScreen(
         Spacer(Modifier.height(6.dp))
         Text(
             text = when {
+                running && timer.paused -> stringResource(R.string.home_paused)
                 running && timer.phase == TimerPhase.FOCUSING ->
                     timer.subjectName ?: stringResource(R.string.home_running)
+                running && timer.pauseCount > 0 ->
+                    stringResource(R.string.home_break_with_pauses, timer.pauseCount)
                 running -> stringResource(R.string.home_running)
                 else -> stringResource(R.string.home_one_tap_title)
             },
@@ -154,6 +165,18 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center
         )
+
+        // 降级提示：系统时间被改过时，本次专注的时长不可信（用户故事 8/9）
+        if (running && timer.degraded) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.lock_degraded),
+                color = WarnAmber,
+                fontSize = 12.sp,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
+        }
 
         Spacer(Modifier.height(20.dp))
 
@@ -211,6 +234,27 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // 暂停 / 继续：暂停不解除锁机、不作废本次专注，暂停时长不计入账本
+                if (timer.phase == TimerPhase.FOCUSING || timer.paused) {
+                    OutlinedButton(
+                        onClick = {
+                            context.startService(
+                                Intent(context, FocusTimerService::class.java).apply {
+                                    action = if (timer.paused) FocusTimerService.ACTION_RESUME
+                                    else FocusTimerService.ACTION_PAUSE
+                                }
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (timer.paused) R.string.home_resume else R.string.home_pause
+                            ),
+                            color = TextSecondary
+                        )
+                    }
+                }
                 OutlinedButton(
                     onClick = {
                         if (lockEngaged) {
@@ -286,15 +330,21 @@ fun HomeScreen(
                 trailing = {
                     Switch(
                         checked = lockEnabled,
+                        // 未设置紧急退出 PIN 时不允许打开锁机
+                        enabled = lockEnabled || pinConfigured,
                         onCheckedChange = { value ->
-                            scope.launch { settings.setLockEnabled(value) }
+                            scope.launch {
+                                settings.setLockEnabled(value)
+                                pinConfigured = settings.isEscapePinConfigured()
+                            }
                         }
                     )
                 }
             )
             SettingRow(
                 title = stringResource(R.string.settings_whitelist),
-                subtitle = stringResource(R.string.settings_lock_tier),
+                subtitle = if (!pinConfigured) stringResource(R.string.lock_need_pin)
+                else stringResource(R.string.settings_lock_tier),
                 onClick = onOpenLockConfig
             )
         }

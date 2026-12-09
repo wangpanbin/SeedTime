@@ -6,6 +6,7 @@ package com.binbin.seedtime.ui.nav
 object Routes {
     const val HOME = "home"
     const val STATS = "stats"
+    const val TASKS = "tasks"
     const val SUBJECTS = "subjects"
     const val DDAYS = "ddays"
     const val ACHIEVEMENTS = "achievements"
@@ -13,4 +14,9 @@ object Routes {
     const val LOCK_CONFIG = "lock_config"
     const val WHITELIST = "whitelist"
     const val PERMISSION_GUIDE = "permission_guide"
+
+    // 任务页的二级页：收集箱、项目、每周回顾
+    const val INBOX = "inbox"
+    const val PROJECTS = "projects"
+    const val WEEKLY_REVIEW = "weekly_review"
 }

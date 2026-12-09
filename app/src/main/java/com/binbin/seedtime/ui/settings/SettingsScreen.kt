@@ -65,8 +65,10 @@ import com.binbin.seedtime.data.repo.UpdateRepository
 import com.binbin.seedtime.data.repo.UpdateResult
 import com.binbin.seedtime.domain.update.ReleaseParser
 import com.binbin.seedtime.domain.update.ReleasePayload
+import com.binbin.seedtime.domain.lock.LockPrerequisites
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.service.achievement.AchievementSync
+import com.binbin.seedtime.service.lock.ScheduledLockScheduler
 import com.binbin.seedtime.service.reminder.ReminderScheduler
 import com.binbin.seedtime.service.update.UpdateCheckScheduler
 import com.binbin.seedtime.ui.components.NumberStepper
@@ -129,11 +131,21 @@ fun SettingsScreen(
     val escapeLimit by settings.escapeLimitPerDay.collectAsState(initial = 3)
     val quoteEnabled by settings.quoteEnabled.collectAsState(initial = true)
     val whitelist by settings.lockWhitelist.collectAsState(initial = emptySet())
+    val scheduledLockEnabled by settings.scheduledLockEnabled.collectAsState(initial = false)
+    val scheduledLockStart by settings.scheduledLockStart.collectAsState(initial = 23 * 60)
+    val scheduledLockEnd by settings.scheduledLockEnd.collectAsState(initial = 7 * 60)
+
+    val goalDay by settings.goalDayMinutes.collectAsState(initial = 0)
+    val goalWeek by settings.goalWeekMinutes.collectAsState(initial = 0)
+    val goalMonth by settings.goalMonthMinutes.collectAsState(initial = 0)
 
     val remindHabit by settings.remindHabit.collectAsState(initial = true)
     val remindBreak by settings.remindBreak.collectAsState(initial = true)
     val remindRegression by settings.remindRegression.collectAsState(initial = true)
     val remindDday by settings.remindDday.collectAsState(initial = true)
+    val remindReview by settings.remindWeeklyReview.collectAsState(initial = true)
+    val habitStart by settings.habitWindowStart.collectAsState(initial = 19 * 60)
+    val habitEnd by settings.habitWindowEnd.collectAsState(initial = 22 * 60)
     val quietEnabled by settings.quietEnabled.collectAsState(initial = false)
     val quietStart by settings.quietStartMinute.collectAsState(initial = 23 * 60)
     val quietEnd by settings.quietEndMinute.collectAsState(initial = 7 * 60)
@@ -154,8 +166,11 @@ fun SettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var showExportPasswordDialog by remember { mutableStateOf(false) }
     var showImportPasswordDialog by remember { mutableStateOf(false) }
+    var showImportConfirm by remember { mutableStateOf(false) }
 
     var pendingImport by remember { mutableStateOf<String?>(null) }
+    var pendingImportPassword by remember { mutableStateOf<String?>(null) }
+    var importCounts by remember { mutableStateOf<DataImporter.PendingCounts?>(null) }
     var pendingExportPassword by remember { mutableStateOf<String?>(null) }
     var noisePlaying by remember { mutableStateOf(WhiteNoisePlayer.isPlaying()) }
     var noisePreset by remember { mutableStateOf(WhiteNoisePlayer.current ?: WhiteNoisePlayer.Preset.RAIN) }
@@ -248,8 +263,9 @@ fun SettingsScreen(
             }
             if (raw.trimStart().startsWith("{")) {
                 pendingImport = raw
+                pendingImportPassword = null
             } else {
-                // 加密文件：先要密码
+                // 加密文件：先要密码，密码轮询通过后同样要过一次确认
                 pendingImport = raw
                 showImportPasswordDialog = true
             }
@@ -275,12 +291,12 @@ fun SettingsScreen(
         }
     }
 
-    // 明文文件：读到就直接导入，不再多点一次确认
+    // 明文与加密文件走同一个二次确认：导入是清库重建，必须先告知影响面。
+    // 以前明文文件读完就直接导入，一次误选就会把现有账本清掉。
     LaunchedEffect(pendingImport) {
-        val raw = pendingImport ?: return@LaunchedEffect
-        if (!showImportPasswordDialog) {
-            pendingImport = null
-            runImport(raw, null)
+        if (pendingImport != null && !showImportPasswordDialog) {
+            importCounts = DataImporter.pendingCounts(context)
+            showImportConfirm = true
         }
     }
 
@@ -375,13 +391,21 @@ fun SettingsScreen(
         SectionCard(title = stringResource(R.string.settings_lock)) {
             SettingRow(
                 title = stringResource(R.string.settings_lock_enabled),
-                subtitle = if (lockEnabled) stringResource(R.string.home_lock_on)
-                else stringResource(R.string.home_lock_off),
+                subtitle = when {
+                    !pinConfigured -> stringResource(R.string.lock_need_pin)
+                    lockEnabled -> stringResource(R.string.home_lock_on)
+                    else -> stringResource(R.string.home_lock_off)
+                },
                 trailing = {
                     Switch(
                         checked = lockEnabled,
+                        // 未设置紧急退出 PIN 时不允许打开锁机
+                        enabled = lockEnabled || pinConfigured,
                         onCheckedChange = { value ->
-                            scope.launch { settings.setLockEnabled(value) }
+                            scope.launch {
+                                settings.setLockEnabled(value)
+                                pinConfigured = settings.isEscapePinConfigured()
+                            }
                         }
                     )
                 }
@@ -404,9 +428,60 @@ fun SettingsScreen(
             NumberStepper(
                 label = stringResource(R.string.settings_escape_limit),
                 value = escapeLimit,
-                range = 0..10,
+                // 与锁机配置页共用同一个量程，下限是 1
+                range = LockPrerequisites.ESCAPE_LIMIT_RANGE,
                 onChange = { scope.launch { settings.setEscapeLimitPerDay(it) } }
             )
+
+            // ---- 定时锁机（每日窗口，支持跨零点）----
+            SettingRow(
+                title = stringResource(R.string.scheduled_lock_enabled),
+                subtitle = stringResource(
+                    R.string.scheduled_lock_window,
+                    formatHour(scheduledLockStart),
+                    formatHour(scheduledLockEnd)
+                ),
+                trailing = {
+                    Switch(
+                        checked = scheduledLockEnabled,
+                        enabled = scheduledLockEnabled || pinConfigured,
+                        onCheckedChange = { value ->
+                            scope.launch {
+                                settings.setScheduledLockEnabled(value)
+                                if (value) {
+                                    ScheduledLockScheduler.schedule(context)
+                                } else {
+                                    settings.setScheduledLockEngaged(false)
+                                    ScheduledLockScheduler.cancel(context)
+                                }
+                            }
+                        }
+                    )
+                }
+            )
+            if (scheduledLockEnabled) {
+                NumberStepper(
+                    label = stringResource(R.string.scheduled_lock_start),
+                    value = scheduledLockStart / 60,
+                    range = 0..23,
+                    onChange = { hour ->
+                        scope.launch { settings.setScheduledLockWindow(hour * 60, scheduledLockEnd) }
+                    }
+                )
+                NumberStepper(
+                    label = stringResource(R.string.scheduled_lock_end),
+                    value = scheduledLockEnd / 60,
+                    range = 0..23,
+                    onChange = { hour ->
+                        scope.launch { settings.setScheduledLockWindow(scheduledLockStart, hour * 60) }
+                    }
+                )
+                Text(
+                    text = stringResource(R.string.scheduled_lock_deviation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextTertiary
+                )
+            }
             SettingRow(
                 title = stringResource(R.string.settings_quote_enabled),
                 trailing = {
@@ -428,6 +503,30 @@ fun SettingsScreen(
             SettingRow(
                 title = stringResource(R.string.settings_permission_guide),
                 onClick = onOpenGuide
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 时长目标 ----
+        SectionCard(title = stringResource(R.string.settings_goals)) {
+            NumberStepper(
+                label = stringResource(R.string.stats_goal_day),
+                value = goalDay,
+                range = 0..600,
+                onChange = { scope.launch { settings.setGoals(it, goalWeek, goalMonth) } }
+            )
+            NumberStepper(
+                label = stringResource(R.string.stats_goal_week),
+                value = goalWeek,
+                range = 0..4200,
+                onChange = { scope.launch { settings.setGoals(goalDay, it, goalMonth) } }
+            )
+            NumberStepper(
+                label = stringResource(R.string.stats_goal_month),
+                value = goalMonth,
+                range = 0..18000,
+                onChange = { scope.launch { settings.setGoals(goalDay, goalWeek, it) } }
             )
         }
 
@@ -475,6 +574,32 @@ fun SettingsScreen(
                         onCheckedChange = { value -> scope.launch { settings.setRemindDday(value) } }
                     )
                 }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_remind_review),
+                trailing = {
+                    Switch(
+                        checked = remindReview,
+                        onCheckedChange = { value ->
+                            scope.launch {
+                                settings.setRemindWeeklyReview(value)
+                                ReminderScheduler.schedule(context)
+                            }
+                        }
+                    )
+                }
+            )
+            NumberStepper(
+                label = stringResource(R.string.settings_habit_start),
+                value = habitStart / 60,
+                range = 0..23,
+                onChange = { hour -> scope.launch { settings.setHabitWindow(hour * 60, habitEnd) } }
+            )
+            NumberStepper(
+                label = stringResource(R.string.settings_habit_end),
+                value = habitEnd / 60,
+                range = 0..23,
+                onChange = { hour -> scope.launch { settings.setHabitWindow(habitStart, hour * 60) } }
             )
             SettingRow(
                 title = stringResource(R.string.settings_quiet_enabled),
@@ -696,9 +821,83 @@ fun SettingsScreen(
             },
             onConfirm = { password ->
                 showImportPasswordDialog = false
-                val raw = pendingImport
+                pendingImportPassword = password
+                showImportConfirm = true
+            }
+        )
+    }
+
+    // 导入前的二次确认：列出将被清空的表与条数，并说明导入不能当审计证据
+    if (showImportConfirm) {
+        val counts = importCounts
+        AlertDialog(
+            onDismissRequest = {
+                showImportConfirm = false
                 pendingImport = null
-                if (raw != null) runImport(raw, password)
+                pendingImportPassword = null
+            },
+            containerColor = Surface,
+            title = {
+                Text(
+                    text = stringResource(R.string.import_confirm_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.import_confirm_message),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
+                    if (counts != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = context.getString(
+                                R.string.import_confirm_counts,
+                                counts.sessions,
+                                counts.tasks,
+                                counts.projects,
+                                counts.subtasks,
+                                counts.inboxItems,
+                                counts.weeklyReviews,
+                                counts.subjects,
+                                counts.ddays,
+                                counts.achievements
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.import_confirm_chain_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WarnAmber
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val raw = pendingImport
+                    val password = pendingImportPassword
+                    showImportConfirm = false
+                    pendingImport = null
+                    pendingImportPassword = null
+                    if (raw != null) runImport(raw, password)
+                }) {
+                    Text(stringResource(R.string.import_confirm_yes))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showImportConfirm = false
+                    pendingImport = null
+                    pendingImportPassword = null
+                }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             }
         )
     }

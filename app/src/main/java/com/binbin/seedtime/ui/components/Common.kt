@@ -138,7 +138,7 @@ fun NavIcon(kind: Int, active: Boolean, modifier: Modifier = Modifier) {
                 drawRect(color, Offset(w * 0.68f, h * 0.18f), androidx.compose.ui.geometry.Size(w * 0.18f, h * 0.70f))
             }
             // 成就：菱形
-            2 -> {
+            3 -> {
                 val path = androidx.compose.ui.graphics.Path().apply {
                     moveTo(w / 2f, h * 0.12f)
                     lineTo(w * 0.88f, h / 2f)
@@ -147,6 +147,17 @@ fun NavIcon(kind: Int, active: Boolean, modifier: Modifier = Modifier) {
                     close()
                 }
                 drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            }
+            // 任务：勾选框 + 两条横线
+            2 -> {
+                drawRect(
+                    color = color,
+                    topLeft = Offset(w * 0.12f, h * 0.30f),
+                    size = androidx.compose.ui.geometry.Size(w * 0.32f, h * 0.32f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(stroke)
+                )
+                drawLine(color, Offset(w * 0.54f, h * 0.46f), Offset(w * 0.90f, h * 0.46f), stroke)
+                drawLine(color, Offset(w * 0.12f, h * 0.74f), Offset(w * 0.90f, h * 0.74f), stroke)
             }
             // 设置：三条滑杆
             else -> {

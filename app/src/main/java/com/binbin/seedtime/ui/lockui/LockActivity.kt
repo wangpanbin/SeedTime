@@ -120,17 +120,22 @@ private fun LockScreen(onFinished: () -> Unit) {
     val timer by FocusTimerService.state.collectAsState()
     val settings = remember { ServiceLocator.settings(context) }
     val quoteEnabled by settings.quoteEnabled.collectAsState(initial = true)
+    val scheduledEngaged by settings.scheduledLockEngaged.collectAsState(initial = false)
+    val scheduledWindowStart by settings.scheduledLockStart.collectAsState(initial = 23 * 60)
+    val scheduledWindowEnd by settings.scheduledLockEnd.collectAsState(initial = 7 * 60)
     val quote = remember { Quotes.random() }
 
     // 预测性返回：锁机期间吞掉返回键，不允许退出锁机界面
     BackHandler { }
 
-    // 计时结束（自然到点或紧急退出）时自动收起界面
-    LaunchedEffect(timer.running) {
-        if (!timer.running) onFinished()
+    // 计时结束（自然到点或紧急退出）时自动收起界面。
+    // 定时锁机期间没有计时，不能因为「没在跑」就自己关掉。
+    LaunchedEffect(timer.running, scheduledEngaged) {
+        if (!timer.running && !scheduledEngaged) onFinished()
     }
 
-    val serviceAlive = remember { LockAccessibilityService.available }
+    // 订阅服务可用状态：用户在系统设置里开关无障碍服务后，界面立刻跟着变
+    val serviceAlive by LockAccessibilityService.availableFlow.collectAsState()
     val adminActive = remember { LockAdminReceiver.isActive(context) }
 
     Box(
@@ -154,16 +159,41 @@ private fun LockScreen(onFinished: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = timer.subjectName ?: stringResource(R.string.lock_title),
+                text = when {
+                    timer.paused -> stringResource(R.string.lock_paused)
+                    timer.subjectName != null -> timer.subjectName ?: stringResource(R.string.lock_title)
+                    scheduledEngaged -> stringResource(R.string.scheduled_lock_title)
+                    else -> stringResource(R.string.lock_title)
+                },
                 color = TextPrimary,
                 fontSize = 18.sp
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.lock_remaining),
+                text = if (timer.running) {
+                    stringResource(R.string.lock_remaining)
+                } else {
+                    stringResource(
+                        R.string.scheduled_lock_window,
+                        formatMinute(scheduledWindowStart),
+                        formatMinute(scheduledWindowEnd)
+                    )
+                },
                 color = TextSecondary,
                 fontSize = 14.sp
             )
+
+            // 降级提示：检测到系统时间被修改时，本次专注的时长不可信。
+            // 锁机页与专注进行中界面两处都要显示（用户故事 8/9）。
+            if (timer.degraded) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.lock_degraded),
+                    color = com.binbin.seedtime.ui.theme.WarnAmber,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
 
             if (quoteEnabled) {
                 Spacer(Modifier.height(28.dp))
@@ -238,6 +268,9 @@ private fun formatRemaining(millis: Long): String {
     val seconds = totalSeconds % 60
     return String.format(Locale.CHINA, "%02d:%02d", minutes, seconds)
 }
+
+private fun formatMinute(minute: Int): String =
+    String.format(Locale.CHINA, "%02d:%02d", minute / 60, minute % 60)
 
 private fun todayKey(): String {
     val cal = java.util.Calendar.getInstance()

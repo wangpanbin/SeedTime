@@ -27,6 +27,10 @@ import com.binbin.seedtime.ui.lockconfig.LockConfigScreen
 import com.binbin.seedtime.ui.settings.SettingsScreen
 import com.binbin.seedtime.ui.stats.StatsScreen
 import com.binbin.seedtime.ui.subject.SubjectManageScreen
+import com.binbin.seedtime.ui.task.InboxScreen
+import com.binbin.seedtime.ui.task.ProjectsScreen
+import com.binbin.seedtime.ui.task.TasksScreen
+import com.binbin.seedtime.ui.task.WeeklyReviewScreen
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentBright
 import com.binbin.seedtime.ui.theme.Bg
@@ -35,7 +39,7 @@ import com.binbin.seedtime.ui.theme.TextTertiary
 import com.binbin.seedtime.ui.whitelist.WhitelistPickerScreen
 
 /**
- * 导航骨架：4 个顶级页签 + 5 个二级页。
+ * 导航骨架：5 个顶级页签 + 8 个二级页。
  *
  * 页面本身不碰 NavController（见契约层约定），接线全部集中在这里：
  * 好处是「哪个页面能跳到哪」只有一处事实源，二级页的 onBack 一律是 popBackStack。
@@ -49,8 +53,9 @@ private data class TopLevel(
 private val TOP_LEVELS = listOf(
     TopLevel(Routes.HOME, R.string.nav_home, 0),
     TopLevel(Routes.STATS, R.string.nav_stats, 1),
-    TopLevel(Routes.ACHIEVEMENTS, R.string.nav_achievement, 2),
-    TopLevel(Routes.SETTINGS, R.string.nav_settings, 3)
+    TopLevel(Routes.TASKS, R.string.nav_task, 2),
+    TopLevel(Routes.ACHIEVEMENTS, R.string.nav_achievement, 3),
+    TopLevel(Routes.SETTINGS, R.string.nav_settings, 4)
 )
 
 @Composable
@@ -84,6 +89,13 @@ fun SeedTimeNavHost(navController: NavHostController = rememberNavController()) 
                 )
             }
             composable(Routes.STATS) { StatsScreen() }
+            composable(Routes.TASKS) {
+                TasksScreen(
+                    onOpenInbox = { navController.navigate(Routes.INBOX) },
+                    onOpenProjects = { navController.navigate(Routes.PROJECTS) },
+                    onOpenReview = { navController.navigate(Routes.WEEKLY_REVIEW) }
+                )
+            }
             composable(Routes.ACHIEVEMENTS) {
                 AchievementScreen(onBack = { navController.popBackStack() })
             }
@@ -109,6 +121,15 @@ fun SeedTimeNavHost(navController: NavHostController = rememberNavController()) 
             }
             composable(Routes.PERMISSION_GUIDE) {
                 PermissionGuideScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.INBOX) {
+                InboxScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.PROJECTS) {
+                ProjectsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(Routes.WEEKLY_REVIEW) {
+                WeeklyReviewScreen(onBack = { navController.popBackStack() })
             }
         }
     }
