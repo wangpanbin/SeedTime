@@ -65,6 +65,8 @@
     <!-- 完成时间胶囊只显示钟点，所以单独一个 pattern，不要从上面那个截字符串 -->
     <string name="date_pattern_clock">HH:mm</string>
     <string name="task_completed_at">完成于 %1$s</string>
+    <string name="settings_replay_prism">重播开屏</string>
+    <string name="settings_replay_prism_hint">再看一次棱镜聚光</string>
     <!-- 时长文案：分钟级精度，不用复数形式（中文不区分单复数） -->
     <string name="stats_duration_hours_minutes">%1$d 小时 %2$d 分</string>
     <string name="stats_duration_minutes">%1$d 分钟</string>

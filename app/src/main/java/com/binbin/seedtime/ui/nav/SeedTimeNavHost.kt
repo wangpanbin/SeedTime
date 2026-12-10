@@ -38,6 +38,7 @@ import com.binbin.seedtime.ui.home.HomeScreen
 import com.binbin.seedtime.ui.lockconfig.LockConfigScreen
 import com.binbin.seedtime.ui.motion.EmphasisEasing
 import com.binbin.seedtime.ui.motion.MotionSpec
+import com.binbin.seedtime.ui.prism.prismReveal
 import com.binbin.seedtime.ui.settings.SettingsScreen
 import com.binbin.seedtime.ui.stats.StatsScreen
 import com.binbin.seedtime.ui.subject.SubjectManageScreen
@@ -88,7 +89,9 @@ fun SeedTimeNavHost(navController: NavHostController = rememberNavController()) 
         containerColor = Color.Transparent,
         modifier = Modifier
             .fillMaxSize()
-            .lightBackdrop(),
+            .lightBackdrop()
+            // 棱镜开屏画在最上层（含底部导航栏），播完自己淡出
+            .prismReveal(),
         bottomBar = {
             if (currentRoute in TOP_LEVELS.map { it.route }) {
                 BottomBar(currentRoute = currentRoute, navController = navController)

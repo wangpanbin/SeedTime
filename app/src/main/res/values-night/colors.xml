@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 深色模式下的启动窗口底色：取生长绿主题的深色底（中性偏黑）， -->
-    <!-- 其余 3 个主题的深色底与它只差 5% 色相，短暂一帧不可分辨。 -->
+    <!-- 深色模式下的启动窗口底色：必须与生长绿（默认色组）的柔光场基色一致，
+         否则 Compose 首帧会从纯黑跳到云母色。 -->
     <color name="window_background">#0E1210</color>
 </resources>

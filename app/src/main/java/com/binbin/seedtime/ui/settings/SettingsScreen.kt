@@ -72,6 +72,7 @@ import com.binbin.seedtime.service.lock.ScheduledLockScheduler
 import com.binbin.seedtime.service.reminder.ReminderScheduler
 import com.binbin.seedtime.service.update.UpdateCheckScheduler
 import com.binbin.seedtime.ui.components.NumberStepper
+import com.binbin.seedtime.ui.prism.PrismRuntime
 import com.binbin.seedtime.ui.components.PageHeader
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.SettingRow
@@ -340,6 +341,12 @@ fun SettingsScreen(
                     )
                 }
             }
+            // 开屏的「重播」：开屏是一次性体验，但用户可能想再看一眼
+            SettingRow(
+                title = stringResource(R.string.settings_replay_prism),
+                subtitle = stringResource(R.string.settings_replay_prism_hint),
+                onClick = { PrismRuntime.replay() }
+            )
         }
 
         Spacer(Modifier.height(14.dp))
