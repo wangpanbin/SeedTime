@@ -37,7 +37,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +59,9 @@ import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.SettingRow
 import com.binbin.seedtime.ui.components.glass.FocusedNumber
 import com.binbin.seedtime.ui.components.glass.GlassContainer
+import com.binbin.seedtime.ui.components.glass.LiquidMinuteScale
+import com.binbin.seedtime.ui.motion.dropletLayer
+import com.binbin.seedtime.ui.motion.rememberDropletController
 import com.binbin.seedtime.ui.lock.EscapeDialog
 import com.binbin.seedtime.ui.lockui.LockActivity
 import com.binbin.seedtime.ui.theme.Accent
@@ -93,6 +99,11 @@ fun HomeScreen(
     var selectedSubjectId by remember { mutableStateOf<Long?>(null) }
     var pinConfigured by remember { mutableStateOf(false) }
 
+    // 飞珠：开始按铃 → 计时卡。两个位置都按**窗口坐标**记录，绘制时统一减去本层原点。
+    val droplets = rememberDropletController()
+    var timerCardBounds by remember { mutableStateOf<Rect?>(null) }
+    var startButtonBounds by remember { mutableStateOf<Rect?>(null) }
+
     // 锁机开关的前置条件只能读一次快照（PIN 只存哈希，没有可观察的 flow）
     LaunchedEffect(Unit) {
         pinConfigured = settings.isEscapePinConfigured()
@@ -116,6 +127,7 @@ fun HomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .dropletLayer(droplets, Accent)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
@@ -130,7 +142,9 @@ fun HomeScreen(
         // 全站两块「主角卡」之一（二八法则的 20%）：它允许透出本组色相的彩光。
         // 卡体仍是不透明合成色（见 GlassTokens.bodyGlow），所以大字对比度依然可断言。
         GlassContainer(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { timerCardBounds = it.boundsInWindow() },
             glow = true,
             contentPadding = PaddingValues(vertical = 28.dp)
         ) {
@@ -180,26 +194,13 @@ fun HomeScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        // 一键时长
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            oneTap.forEach { minutes ->
-                FilterChip(
-                    selected = !running && selectedMinutes == minutes,
-                    onClick = { selectedMinutes = minutes },
-                    label = { Text("$minutes") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Accent,
-                        selectedLabelColor = AccentInk,
-                        labelColor = TextSecondary
-                    )
-                )
-            }
-        }
+        // 一键时长：液态刻度尺（水滴指示器）。点一下就能选，不增加任何确认步骤。
+        LiquidMinuteScale(
+            options = oneTap,
+            selected = selectedMinutes,
+            enabled = !running,
+            onSelect = { selectedMinutes = it }
+        )
 
         Spacer(Modifier.height(14.dp))
 
@@ -296,6 +297,12 @@ fun HomeScreen(
         } else {
             Button(
                 onClick = {
+                    // 先发珠子再起服务：状态变化是即时的（不能为了动画推迟计时），
+                    // 飞珠提供的是“因果指标”，而不是阻塞条件。
+                    val from = startButtonBounds?.center
+                    val to = timerCardBounds?.center
+                    if (from != null && to != null) droplets.launch(from, to)
+
                     val intent = Intent(context, FocusTimerService::class.java).apply {
                         action = FocusTimerService.ACTION_START
                         putExtra(FocusTimerService.EXTRA_MINUTES, selectedMinutes)
@@ -307,7 +314,9 @@ fun HomeScreen(
                     }
                     ContextCompat.startForegroundService(context, intent)
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { startButtonBounds = it.boundsInWindow() },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Accent,
                     contentColor = AccentInk

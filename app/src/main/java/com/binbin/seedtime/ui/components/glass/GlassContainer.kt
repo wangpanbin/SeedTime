@@ -62,32 +62,7 @@ fun GlassContainer(
     contentPadding: PaddingValues = PaddingValues(GlassDefaults.InnerPadding),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(radius)
-    val body = if (glow) GlassBodyGlow else GlassBody
-    val caustic = GlassCaustic
-
-    Box(
-        modifier = modifier
-            .shadow(
-                elevation = elevation,
-                shape = shape,
-                ambientColor = caustic,
-                spotColor = caustic
-            )
-            .background(body, shape)
-            // 镜面棱：左上强、中部弱、右下透明。三段落在一根 1.4dp 的描边上。
-            .border(
-                width = 1.4.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        GlassRimStrong,
-                        GlassRimWeak,
-                        Color.Transparent
-                    )
-                ),
-                shape = shape
-            )
-    ) {
+    Box(modifier = modifier.glassSkin(glow = glow, radius = radius, elevation = elevation)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -95,4 +70,42 @@ fun GlassContainer(
             content = content
         )
     }
+}
+
+/**
+ * 只画「玻璃的皮」：清透面 + 顶左亮棱 + 同色焦散影。
+ *
+ * 从 [GlassContainer] 拆出来是为了共享元素转场：详情页的卡面骨架要在共享层里、
+ * 文字要在共享层外，所以那里需要的是「一层皮」而不是一个带内容列的容器。
+ */
+@Composable
+fun Modifier.glassSkin(
+    glow: Boolean = false,
+    radius: Dp = GlassDefaults.OuterRadius,
+    elevation: Dp = 12.dp
+): Modifier {
+    val shape = RoundedCornerShape(radius)
+    val body = if (glow) GlassBodyGlow else GlassBody
+    val caustic = GlassCaustic
+
+    return this
+        .shadow(
+            elevation = elevation,
+            shape = shape,
+            ambientColor = caustic,
+            spotColor = caustic
+        )
+        .background(body, shape)
+        // 镜面棱：左上强、中部弱、右下透明。三段落在一根 1.4dp 的描边上。
+        .border(
+            width = 1.4.dp,
+            brush = Brush.linearGradient(
+                listOf(
+                    GlassRimStrong,
+                    GlassRimWeak,
+                    Color.Transparent
+                )
+            ),
+            shape = shape
+        )
 }
