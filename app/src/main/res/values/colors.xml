@@ -7,4 +7,14 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <!--
+        启动窗口底色（配合 themes.xml 的 android:windowBackground）。
+        XML 里拿不到用户在 App 内选的主题，只能按系统明暗给一个方向正确的颜色：
+        「跟随系统」（新安装默认）时冷启动不会闪一帧反色。
+        手动把 App 主题设成与系统相反方向的那一小部分用户，仍会看到一帧系统方向的底色——
+        那是系统在进程启动前画好的 starting window，App 无从干预。取舍见
+        docs/adr/0001-theme-and-appearance.md。
+    -->
+    <color name="window_background">#FAFBFC</color>
 </resources>

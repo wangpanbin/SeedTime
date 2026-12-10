@@ -3,6 +3,7 @@ package com.binbin.seedtime.ui.task
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,11 +35,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.binbin.seedtime.R
 import com.binbin.seedtime.data.db.TaskEntity
 import com.binbin.seedtime.di.ServiceLocator
@@ -47,12 +59,18 @@ import com.binbin.seedtime.domain.task.TaskRules
 import com.binbin.seedtime.domain.task.TaskStatus
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.ThinDivider
+import com.binbin.seedtime.ui.components.formatClock
+import com.binbin.seedtime.ui.components.glass.CompletedStamp
+import com.binbin.seedtime.ui.components.glass.CompletionCeremony
+import com.binbin.seedtime.ui.motion.MotionSpec
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * 任务页（底部第五个页签）。
@@ -81,6 +99,20 @@ fun TasksScreen(
     var editing by remember { mutableStateOf<TaskEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<TaskEntity?>(null) }
+
+    // 完成仪式的触发点：勾选那一刻勾选框在**窗口坐标系**里的位置。
+    //
+    // 为什么不把粒子画在任务行里：勾选后任务立刻被归入「已完成」分区，那一行会被重组到
+    // 另一张卡片里，行内的 Canvas 随实例消失，星花会连同动画一起被取消。
+    // 所以改成屏幕级 overlay，并且用 Popup 它不需要包一层 Box 去重构整页布局。
+    var burst by remember { mutableStateOf<CompletionBurst?>(null) }
+    LaunchedEffect(burst) {
+        if (burst != null) {
+            delay(MotionSpec.CEREMONY_MS.toLong() + 40L)
+            burst = null
+        }
+    }
+    val burstSizePx = with(LocalDensity.current) { 64.dp.toPx() }
 
     // 打开任务页时把到期的重复模板展开成今天的实例（幂等）
     LaunchedEffect(Unit) {
@@ -124,6 +156,19 @@ fun TasksScreen(
         scope.launch {
             repo.addInboxItem(title)
             quickAdd = ""
+        }
+    }
+
+    /**
+     * 勾选 / 取消勾选。
+     *
+     * 写库立即执行（数据不能等动画），但**完成仪式在原地绽开**：位置取自勾选框当下的坐标，
+     * 于是星花出现在手指刚点过的地方，而不是飘到「已完成」分区去放烟花。
+     */
+    fun toggleTask(task: TaskEntity, done: Boolean, bounds: Rect?) {
+        scope.launch { repo.setTaskDone(task.id, done) }
+        if (done && bounds != null) {
+            burst = CompletionBurst(taskId = task.id, bounds = bounds)
         }
     }
 
@@ -199,7 +244,7 @@ fun TasksScreen(
             projectName = projectName,
             subjectName = subjectName,
             progressText = progressText,
-            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
+            onToggle = ::toggleTask,
             onClick = { editing = it },
             onFocus = { task ->
                 scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
@@ -212,7 +257,7 @@ fun TasksScreen(
             projectName = projectName,
             subjectName = subjectName,
             progressText = progressText,
-            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
+            onToggle = ::toggleTask,
             onClick = { editing = it },
             onFocus = { task ->
                 scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
@@ -226,7 +271,7 @@ fun TasksScreen(
                 projectName = projectName,
                 subjectName = subjectName,
                 progressText = { null },
-                onToggle = { _, _ -> },
+                onToggle = { _, _, _ -> },
                 onClick = { editing = it },
                 onFocus = null
             )
@@ -238,7 +283,7 @@ fun TasksScreen(
             projectName = projectName,
             subjectName = subjectName,
             progressText = progressText,
-            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
+            onToggle = ::toggleTask,
             onClick = { editing = it },
             onFocus = null
         )
@@ -247,6 +292,23 @@ fun TasksScreen(
 
         TextButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.task_new), color = Accent)
+        }
+    }
+
+    // 完成仪式 overlay：Popup 不占布局位置，也不需要把整页包进 Box
+    burst?.let { pending ->
+        val offset = IntOffset(
+            (pending.bounds.center.x - burstSizePx / 2f).roundToInt(),
+            (pending.bounds.center.y - burstSizePx / 2f).roundToInt()
+        )
+        Popup(
+            popupPositionProvider = remember(pending) { FixedPositionProvider(offset) },
+            properties = PopupProperties(focusable = false, clippingEnabled = false)
+        ) {
+            CompletionCeremony(
+                active = true,
+                modifier = Modifier.size(64.dp)
+            )
         }
     }
 
@@ -362,7 +424,7 @@ private fun TaskSection(
     projectName: (Long?) -> String?,
     subjectName: (Long?) -> String?,
     progressText: (TaskEntity) -> String?,
-    onToggle: (TaskEntity, Boolean) -> Unit,
+    onToggle: (TaskEntity, Boolean, Rect?) -> Unit,
     onClick: (TaskEntity) -> Unit,
     onFocus: ((TaskEntity) -> Unit)?
 ) {
@@ -381,7 +443,7 @@ private fun TaskSection(
                     subjectName = subjectName(task.subjectId),
                     progress = progressText(task)
                 ),
-                onToggle = { onToggle(task, it) },
+                onToggle = { done, bounds -> onToggle(task, done, bounds) },
                 onClick = { onClick(task) },
                 onFocus = onFocus?.let { focus -> { focus(task) } }
             )
@@ -393,11 +455,16 @@ private fun TaskSection(
 private fun TaskRow(
     task: TaskEntity,
     subtitle: String?,
-    onToggle: (Boolean) -> Unit,
+    onToggle: (Boolean, Rect?) -> Unit,
     onClick: () -> Unit,
     onFocus: (() -> Unit)?
 ) {
     val done = TaskStatus.from(task.status) == TaskStatus.DONE
+    val context = LocalContext.current
+
+    // 勾选框在窗口里的位置：完成仪式要回到手指刚点过的地方绽开（见 TasksScreen.toggleTask）
+    var checkboxBounds by remember { mutableStateOf<Rect?>(null) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -405,23 +472,42 @@ private fun TaskRow(
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(
-            checked = done,
-            onCheckedChange = onToggle,
-            colors = CheckboxDefaults.colors(checkedColor = Accent)
-        )
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .onGloballyPositioned { checkboxBounds = it.boundsInWindow() },
+            contentAlignment = Alignment.Center
+        ) {
+            Checkbox(
+                checked = done,
+                onCheckedChange = { onToggle(it, checkboxBounds) },
+                colors = CheckboxDefaults.colors(checkedColor = Accent)
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = task.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (done) TextTertiary else TextPrimary,
-                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
+                // 提示词的铁律：严禁横线划掉。完成态改用「变淡退后一层」，
+                // 再用下面的时间戳胶囊把「已完成」这件事说清楚（横线本来承担的职责）。
+                color = if (done) TextPrimary.copy(alpha = MotionSpec.COMPLETED_TITLE_ALPHA) else TextPrimary
             )
+            val completedAt = task.completedAt
+            if (done && completedAt != null) {
+                CompletedStamp(
+                    time = stringResource(
+                        R.string.task_completed_at,
+                        formatClock(context, completedAt)
+                    ),
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
             if (subtitle != null) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextTertiary
+                    color = TextTertiary,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
         }
@@ -449,6 +535,19 @@ private fun EntryChip(label: String, count: Int, onClick: () -> Unit) {
             color = TextSecondary
         )
     }
+}
+
+/** 已在勾选位置绽开的仪式（窗口坐标系 + 任务 id，id 只用于日志与去重） */
+private data class CompletionBurst(val taskId: Long, val bounds: Rect)
+
+/** 把 Popup 钉在绝对窗口坐标上：完成仪式必须回到手指刚点过的位置 */
+private class FixedPositionProvider(private val offset: IntOffset) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset = offset
 }
 
 /** 只给分区判定用的领域快照 */

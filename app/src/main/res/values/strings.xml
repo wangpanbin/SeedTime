@@ -62,6 +62,9 @@
     <string name="stats_date_year_month_day">%1$d年%2$d月%3$d日</string>
     <string name="date_pattern_month_day">M月d日</string>
     <string name="date_pattern_month_day_time">M月d日 HH:mm</string>
+    <!-- 完成时间胶囊只显示钟点，所以单独一个 pattern，不要从上面那个截字符串 -->
+    <string name="date_pattern_clock">HH:mm</string>
+    <string name="task_completed_at">完成于 %1$s</string>
     <!-- 时长文案：分钟级精度，不用复数形式（中文不区分单复数） -->
     <string name="stats_duration_hours_minutes">%1$d 小时 %2$d 分</string>
     <string name="stats_duration_minutes">%1$d 分钟</string>

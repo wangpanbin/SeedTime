@@ -54,6 +54,7 @@ import com.binbin.seedtime.service.LockAccessibilityService
 import com.binbin.seedtime.service.LockRuntime
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.SettingRow
+import com.binbin.seedtime.ui.components.glass.FocusedNumber
 import com.binbin.seedtime.ui.components.glass.GlassContainer
 import com.binbin.seedtime.ui.lock.EscapeDialog
 import com.binbin.seedtime.ui.lockui.LockActivity
@@ -139,21 +140,12 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (running) {
-                    Text(
-                        text = formatRemaining(timer.remainingMillis),
-                        color = Accent,
-                        fontSize = 64.sp,
-                        style = MaterialTheme.typography.displayLarge
-                    )
-                } else {
-                    Text(
-                        text = formatMinutes(selectedMinutes),
-                        color = Accent,
-                        fontSize = 64.sp,
-                        style = MaterialTheme.typography.displayLarge
-                    )
-                }
+                // 等宽数字（tnum）+ 变化时合焦：倒数跳秒时整行不会左右微晃
+                FocusedNumber(
+                    text = if (running) formatRemaining(timer.remainingMillis) else formatMinutes(selectedMinutes),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = Accent
+                )
             }
         }
 

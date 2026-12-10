@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,7 @@ import com.binbin.seedtime.domain.stats.StatsRange
 import com.binbin.seedtime.ui.components.NumberStepper
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.StatTile
+import com.binbin.seedtime.ui.components.glass.CrescentCup
 import com.binbin.seedtime.ui.components.ThinDivider
 import com.binbin.seedtime.ui.components.formatMonthDayTime
 import com.binbin.seedtime.ui.theme.Accent
@@ -246,7 +248,9 @@ fun StatsScreen() {
             SectionCard(title = stringResource(R.string.stats_goal_title)) {
                 GoalRow(
                     label = stringResource(R.string.stats_goal_day),
-                    progress = goal.day
+                    progress = goal.day,
+                    // 日目标用双波弯月水杯：周/月继续用文字，免得账本页变成三张图表互抢
+                    cup = true
                 )
                 GoalRow(
                     label = stringResource(R.string.stats_goal_week),
@@ -374,7 +378,8 @@ private fun statsPeak(slices: List<HourSlice>): HourSlice? =
 @Composable
 private fun GoalRow(
     label: String,
-    progress: GoalProgress
+    progress: GoalProgress,
+    cup: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -382,6 +387,15 @@ private fun GoalRow(
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (cup) {
+            CrescentCup(
+                // ratio 由 domain 层算好（未设目标时为 0），界面不再重复一遍除法
+                progress = progress.ratio,
+                modifier = Modifier
+                    .size(46.dp)
+                    .padding(end = 12.dp)
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
             Text(
