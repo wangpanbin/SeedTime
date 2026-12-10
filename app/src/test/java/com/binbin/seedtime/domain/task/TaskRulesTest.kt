@@ -125,4 +125,19 @@ class TaskRulesTest {
         assertEquals(7L, plan.taskId)
         assertEquals(listOf(1L, 2L), plan.subtaskIds)
     }
+
+    @Test
+    fun `项目完成或归档后它的任务从日常清单收起`() {
+        val statuses = mapOf(
+            1L to ProjectStatus.ACTIVE,
+            2L to ProjectStatus.COMPLETED,
+            3L to ProjectStatus.ARCHIVED
+        )
+        assertTrue(TaskRules.isVisibleInDailyList(1L, statuses))
+        assertFalse(TaskRules.isVisibleInDailyList(2L, statuses))
+        assertFalse(TaskRules.isVisibleInDailyList(3L, statuses))
+        // 不挂项目、或项目已不存在（悬空 id）时按可见处理，不凭空藏任务
+        assertTrue(TaskRules.isVisibleInDailyList(null, statuses))
+        assertTrue(TaskRules.isVisibleInDailyList(99L, statuses))
+    }
 }

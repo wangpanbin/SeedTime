@@ -43,13 +43,16 @@ object RepeatExpander {
      * @param templates 所有模板任务（[TaskSnapshot.isTemplate] 为真）
      * @param existing 已经落库的实例（用 templateId + instanceDay 判重）
      * @param today 今天的时刻（任意时刻均可，内部归一到本地零点）
+     * @param visibleProjectIds 还活跃的项目 id；null 表示不按项目过滤。
+     *        项目完成或归档后，它的重复模板也不再展开（用户故事 19）。
      * @return 需要插入的实例草稿，按模板原来的顺序
      */
     fun draftsFor(
         templates: List<TaskSnapshot>,
         existing: List<TaskSnapshot>,
         today: Long,
-        zone: TimeZone = TimeZone.getDefault()
+        zone: TimeZone = TimeZone.getDefault(),
+        visibleProjectIds: Set<Long>? = null
     ): List<TaskInstanceDraft> {
         val todayStart = startOfDay(today, zone)
         val existingKeys = existing
@@ -58,6 +61,7 @@ object RepeatExpander {
 
         return templates
             .filter { it.isTemplate && it.repeatRule == RepeatRule.DAILY }
+            .filter { visibleProjectIds == null || it.projectId == null || it.projectId in visibleProjectIds }
             .filter { dueOn(it, todayStart, zone) }
             .filterNot { (it.id to todayStart) in existingKeys }
             .map { template ->

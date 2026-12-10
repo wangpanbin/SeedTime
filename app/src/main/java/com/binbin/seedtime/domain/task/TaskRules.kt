@@ -117,6 +117,18 @@ object TaskRules {
         task.status == TaskStatus.OPEN && !task.isTemplate
 
     /**
+     * 项目完成或归档后，它的任务不再出现在日常清单里（用户故事 19）。
+     *
+     * 没挂项目、或项目已不存在（悬空 id）时按可见处理：
+     * 宁可多显示一条，也不要凭空把一个真实存在的任务藏掉。
+     */
+    fun isVisibleInDailyList(projectId: Long?, projectStatuses: Map<Long, ProjectStatus>): Boolean {
+        if (projectId == null) return true
+        val status = projectStatuses[projectId] ?: return true
+        return status.visibleInDailyList
+    }
+
+    /**
      * 删除一个任务会连带删掉的东西。UI 用它在确认对话框里如实报出影响面：
      * 「删除任务前有确认」是硬规则，不能静默丢子任务。
      */

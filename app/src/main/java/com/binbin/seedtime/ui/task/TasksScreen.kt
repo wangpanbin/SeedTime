@@ -92,7 +92,12 @@ fun TasksScreen(
     val todayEnd = StatsAggregator.nextDay(todayStart)
     val now = System.currentTimeMillis()
 
+    val projectStatuses = remember(projects) {
+        projects.associate { it.id to com.binbin.seedtime.domain.task.ProjectStatus.from(it.status) }
+    }
+    // 项目完成或归档后，它的任务与重复模板从日常清单里收起（用户故事 19）
     val activeTasks = tasks.filterNot { it.isTemplate }
+        .filter { TaskRules.isVisibleInDailyList(it.projectId, projectStatuses) }
     val buckets = activeTasks.groupBy { task ->
             TaskRules.bucket(
                 task = task.toSnapshotForBucket(),
@@ -104,6 +109,7 @@ fun TasksScreen(
     val laterTasks = buckets[TaskBucket.LATER].orEmpty()
     val doneTasks = buckets[TaskBucket.DONE].orEmpty().sortedByDescending { it.completedAt ?: 0L }
     val templates = tasks.filter { it.isTemplate }
+        .filter { TaskRules.isVisibleInDailyList(it.projectId, projectStatuses) }
 
     val projectName = { id: Long? -> projects.firstOrNull { it.id == id }?.name }
     val subjectName = { id: Long? -> subjects.firstOrNull { it.id == id }?.name }

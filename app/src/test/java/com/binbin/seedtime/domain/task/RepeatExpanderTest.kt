@@ -130,4 +130,27 @@ class RepeatExpanderTest {
         val drafts = RepeatExpander.draftsFor(listOf(template()), emptyList(), instant, shanghai)
         assertEquals(day(2026, 2, 10, shanghai), drafts.single().instanceDay)
     }
+
+    @Test
+    fun `项目完成或归档后不再展开它的重复模板`() {
+        val today = day(2026, 2, 9)
+        val inProject = template(id = 30L).copy(projectId = 5L)
+        val looseTemplate = template(id = 31L)
+
+        // 项目 5 已归档：带项目的模板不展开，不挂项目的模板照旧展开
+        val drafts = RepeatExpander.draftsFor(
+            templates = listOf(inProject, looseTemplate),
+            existing = emptyList(),
+            today = today,
+            zone = utc,
+            visibleProjectIds = setOf(9L)
+        )
+        assertEquals(listOf(31L), drafts.map { it.templateId })
+
+        // 不传可见项目集合时退为不按项目过滤（保持旧调用方行为）
+        assertEquals(
+            2,
+            RepeatExpander.draftsFor(listOf(inProject, looseTemplate), emptyList(), today, utc).size
+        )
+    }
 }

@@ -49,12 +49,15 @@ class TaskRepository(private val db: SeedTimeDatabase) {
         now: Long = System.currentTimeMillis()
     ): Long {
         val isTemplate = repeatRule != RepeatRule.NONE
+        // 归属校验：导入或旧数据里可能出现悬空的项目/科目 id，
+        // 直接落库会把任务挂到一个看不见的地方；这里退为「不挂」，不丢掉任务本身。
+        val (safeProjectId, safeSubjectId) = sanitizeOwnership(projectId, subjectId)
         return taskDao.insert(
             TaskEntity(
                 title = title.trim(),
                 note = note,
-                projectId = projectId,
-                subjectId = subjectId,
+                projectId = safeProjectId,
+                subjectId = safeSubjectId,
                 status = TaskStatus.OPEN.key,
                 plannedPomodoros = plannedPomodoros.coerceAtLeast(1),
                 dueAt = dueAt,
@@ -65,7 +68,10 @@ class TaskRepository(private val db: SeedTimeDatabase) {
         )
     }
 
-    suspend fun updateTask(task: TaskEntity) = taskDao.update(task)
+    suspend fun updateTask(task: TaskEntity) {
+        val (safeProjectId, safeSubjectId) = sanitizeOwnership(task.projectId, task.subjectId)
+        taskDao.update(task.copy(projectId = safeProjectId, subjectId = safeSubjectId))
+    }
 
     /**
      * 勾选/取消一个任务。
@@ -243,11 +249,17 @@ class TaskRepository(private val db: SeedTimeDatabase) {
         now: Long = System.currentTimeMillis()
     ): Int {
         val all = taskDao.allOnce()
+        // 项目完成或归档后不再展开它的重复模板（用户故事 19）
+        val visibleProjectIds = projectDao.allOnce()
+            .filter { ProjectStatus.from(it.status).visibleInDailyList }
+            .map { it.id }
+            .toSet()
         val drafts = RepeatExpander.draftsFor(
             templates = all.map { it.toSnapshot() },
             existing = all.filter { it.templateId != null }.map { it.toSnapshot() },
             today = today,
-            zone = zone
+            zone = zone,
+            visibleProjectIds = visibleProjectIds
         )
         if (drafts.isEmpty()) return 0
         val todayEnd = StatsAggregator.nextDay(RepeatExpander.startOfDay(today, zone), zone) - 1
@@ -278,6 +290,18 @@ class TaskRepository(private val db: SeedTimeDatabase) {
         subtaskDao.byTask(taskId).map {
             SubtaskSnapshot(id = it.id, taskId = it.taskId, title = it.title, done = it.done)
         }
+
+    /** 把悬空的项目 / 科目 id 退为空，保证任务不会挂到看不见的父对象上 */
+    private suspend fun sanitizeOwnership(projectId: Long?, subjectId: Long?): Pair<Long?, Long?> {
+        val projectIds = projectDao.allOnce().map { it.id }.toSet()
+        val subjectIds = db.subjectDao().allOnce().map { it.id }.toSet()
+        if (TaskRules.hasValidOwnership(projectId, subjectId, projectIds, subjectIds)) {
+            return projectId to subjectId
+        }
+        val safeProject = projectId?.takeIf { it in projectIds }
+        val safeSubject = subjectId?.takeIf { it in subjectIds }
+        return safeProject to safeSubject
+    }
 }
 
 /** 实体 → 领域快照 */
