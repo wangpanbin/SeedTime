@@ -151,4 +151,13 @@ class TimerEngineTest {
         assertEquals(idle, engine.pause(idle, 1_000L))
         assertEquals(idle, engine.resume(idle, 1_000L))
     }
+
+    @Test
+    fun `暂停后直接结束也算一次暂停`() {
+        // 计数发生在按下暂停那一刻：暂停后不恢复、直接结束，也要能看到暂停次数
+        val focusing = engine.advance(start(), 5 * 60_000L)
+        val paused = engine.pause(focusing, 5 * 60_000L)
+        assertEquals(TimerPhase.PAUSED, paused.phase)
+        assertEquals(1, paused.pauseCount)
+    }
 }

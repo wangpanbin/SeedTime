@@ -99,6 +99,8 @@ class TimerEngine(private val config: PomodoroConfig) {
             phase = TimerPhase.PAUSED,
             remainingMillis = remaining(state.anchorRealtime, state.plannedMillis, nowRealtime),
             elapsedMillis = elapsed(state.anchorRealtime, nowRealtime),
+            // 计数发生在"按下暂停"那一刻：「暂停后直接结束」也要能看到暂停次数
+            pauseCount = state.pauseCount + 1,
             pauseStartedRealtime = nowRealtime
         )
     }
@@ -111,7 +113,6 @@ class TimerEngine(private val config: PomodoroConfig) {
             phase = TimerPhase.FOCUSING,
             anchorRealtime = state.anchorRealtime + pausedFor,
             pausedMillis = state.pausedMillis + pausedFor,
-            pauseCount = state.pauseCount + 1,
             pauseStartedRealtime = 0L
         )
     }
