@@ -77,7 +77,6 @@ import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.SettingRow
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentInk
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.LocalPalette
 import com.binbin.seedtime.ui.theme.Outline
 import com.binbin.seedtime.ui.theme.SeedPalettes
@@ -303,7 +302,6 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)

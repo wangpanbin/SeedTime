@@ -57,7 +57,6 @@ import com.binbin.seedtime.ui.components.ThinDivider
 import com.binbin.seedtime.ui.components.formatMonthDayTime
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentInk
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.ChartColors
 import com.binbin.seedtime.ui.theme.DangerRed
 import com.binbin.seedtime.ui.theme.SurfaceHigh
@@ -134,7 +133,6 @@ fun StatsScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
@@ -174,7 +172,8 @@ fun StatsScreen() {
                 )
             }
         } else {
-            SectionCard(title = stringResource(R.string.stats_total)) {
+            // 全站两块「主角卡」之二：账本页的主数字卡允许透彩光
+            SectionCard(title = stringResource(R.string.stats_total), glow = true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween

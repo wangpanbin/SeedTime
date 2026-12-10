@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import com.binbin.seedtime.R
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.ui.theme.Accent
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.Outline
 import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
@@ -91,7 +90,6 @@ fun WhitelistPickerScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .systemBarsPadding()
     ) {
         ScreenHeader(

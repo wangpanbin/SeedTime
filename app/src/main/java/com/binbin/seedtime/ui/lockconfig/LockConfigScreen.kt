@@ -63,7 +63,6 @@ import com.binbin.seedtime.service.lock.ScheduledLockScheduler
 import com.binbin.seedtime.ui.theme.DangerRed
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentInk
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.Outline
 import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.SurfaceHigh
@@ -130,7 +129,6 @@ fun LockConfigScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .systemBarsPadding()
     ) {
         ScreenHeader(title = stringResource(R.string.lock_config_title), onBack = onBack)

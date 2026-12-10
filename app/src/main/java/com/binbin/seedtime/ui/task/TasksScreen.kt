@@ -48,7 +48,6 @@ import com.binbin.seedtime.domain.task.TaskStatus
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.ThinDivider
 import com.binbin.seedtime.ui.theme.Accent
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
@@ -131,7 +130,6 @@ fun TasksScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)

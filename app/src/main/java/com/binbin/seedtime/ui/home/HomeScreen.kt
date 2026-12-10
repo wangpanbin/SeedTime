@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,11 +54,11 @@ import com.binbin.seedtime.service.LockAccessibilityService
 import com.binbin.seedtime.service.LockRuntime
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.SettingRow
+import com.binbin.seedtime.ui.components.glass.GlassContainer
 import com.binbin.seedtime.ui.lock.EscapeDialog
 import com.binbin.seedtime.ui.lockui.LockActivity
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentInk
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
@@ -114,7 +115,6 @@ fun HomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
@@ -124,28 +124,36 @@ fun HomeScreen(
 
         Spacer(Modifier.height(20.dp))
 
-        // 计时区：运行时显示倒计时，空闲时显示选中的时长
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(SurfaceHigh, RoundedCornerShape(20.dp))
-                .padding(vertical = 28.dp),
-            contentAlignment = Alignment.Center
+        // 计时区：运行时显示倒计时，空闲时显示选中的时长。
+        //
+        // 全站两块「主角卡」之一（二八法则的 20%）：它允许透出本组色相的彩光。
+        // 卡体仍是不透明合成色（见 GlassTokens.bodyGlow），所以大字对比度依然可断言。
+        GlassContainer(
+            modifier = Modifier.fillMaxWidth(),
+            glow = true,
+            contentPadding = PaddingValues(vertical = 28.dp)
         ) {
-            if (running) {
-                Text(
-                    text = formatRemaining(timer.remainingMillis),
-                    color = Accent,
-                    fontSize = 64.sp,
-                    style = MaterialTheme.typography.displayLarge
-                )
-            } else {
-                Text(
-                    text = formatMinutes(selectedMinutes),
-                    color = Accent,
-                    fontSize = 64.sp,
-                    style = MaterialTheme.typography.displayLarge
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (running) {
+                    Text(
+                        text = formatRemaining(timer.remainingMillis),
+                        color = Accent,
+                        fontSize = 64.sp,
+                        style = MaterialTheme.typography.displayLarge
+                    )
+                } else {
+                    Text(
+                        text = formatMinutes(selectedMinutes),
+                        color = Accent,
+                        fontSize = 64.sp,
+                        style = MaterialTheme.typography.displayLarge
+                    )
+                }
             }
         }
 

@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import com.binbin.seedtime.R
 import com.binbin.seedtime.ui.achievement.AchievementScreen
 import com.binbin.seedtime.ui.components.NavIcon
+import com.binbin.seedtime.ui.components.glass.lightBackdrop
 import com.binbin.seedtime.ui.dday.DdayScreen
 import com.binbin.seedtime.ui.guide.PermissionGuideScreen
 import com.binbin.seedtime.ui.home.HomeScreen
@@ -33,7 +34,6 @@ import com.binbin.seedtime.ui.task.TasksScreen
 import com.binbin.seedtime.ui.task.WeeklyReviewScreen
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentBright
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextTertiary
 import com.binbin.seedtime.ui.whitelist.WhitelistPickerScreen
@@ -64,8 +64,12 @@ fun SeedTimeNavHost(navController: NavHostController = rememberNavController()) 
     val currentRoute = backStackEntry?.destination?.route
 
     Scaffold(
-        containerColor = Bg,
-        modifier = Modifier.fillMaxSize(),
+        // 透明底：真正的页面底是这层固定的柔光场（`lightBackdrop`）。
+        // 这里若继续填 `Bg`，光场会被整块盖住，玻璃就“透”不到任何东西。
+        containerColor = Color.Transparent,
+        modifier = Modifier
+            .fillMaxSize()
+            .lightBackdrop(),
         bottomBar = {
             if (currentRoute in TOP_LEVELS.map { it.route }) {
                 BottomBar(currentRoute = currentRoute, navController = navController)

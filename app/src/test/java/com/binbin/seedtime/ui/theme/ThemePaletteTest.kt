@@ -6,10 +6,13 @@ import org.junit.Test
 /**
  * 色表对比度护栏（纯 JVM，不碰 Android / Compose）。
  *
- * 为什么要有：4 个主题 × 明暗 2 = 8 套、每套 16 个色值，光靠肉眼 review
+ * 为什么要有：4 个柔光色组 × 明暗 2 = 8 套、每套 16 个色值，光靠肉眼 review
  * 根本看不出 4.5:1 和 4.3:1 的差别。这里按 WCAG 2.1 算相对亮度，
- * 把「文本能读、按钮字能读」变成可执行的断言：以后调色值或新增主题，
+ * 把「文本能读、按钮字能读」变成可执行的断言：以后调色值或新增色组，
  * 只要有一条不达标就红。
+ *
+ * 亮度与对比度算法直接用 `Glass.kt` 里那份：玻璃卡面的「合成后对比度」断言（`GlassContrastTest`）
+ * 用的是同一个函数，两套护栏才不会一套说能读、另一套说不能读。
  *
  * 阈值取 WCAG AA：
  * - 正文 ≥ 7:1（我们只有三级文本，主文本按 AAA 要求，弱化文本 AA 4.5 / 3.0）
@@ -22,25 +25,8 @@ class ThemePaletteTest {
         listOf(SeedPalettes.of(id, dark = true), SeedPalettes.of(id, dark = false))
     }
 
-    /** 相对亮度，WCAG 2.1 定义 */
-    private fun luminance(argb: Long): Double {
-        fun channel(shift: Int): Double {
-            val raw = ((argb shr shift) and 0xFF).toInt() / 255.0
-            return if (raw <= 0.03928) raw / 12.92 else Math.pow((raw + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
-    }
-
-    private fun contrast(a: Long, b: Long): Double {
-        val la = luminance(a)
-        val lb = luminance(b)
-        val hi = maxOf(la, lb)
-        val lo = minOf(la, lb)
-        return (hi + 0.05) / (lo + 0.05)
-    }
-
     private fun assertContrast(name: String, fg: Long, bg: Long, min: Double) {
-        val ratio = contrast(fg, bg)
+        val ratio = contrastOf(fg, bg)
         assertTrue(
             "$name 对比度 ${"%.2f".format(ratio)}:1 低于要求 $min:1" +
                 "（fg=#${fg.toString(16)} bg=#${bg.toString(16)}）",
@@ -49,27 +35,35 @@ class ThemePaletteTest {
     }
 
     @Test
-    fun `每套配色都覆盖 4 个主题 x 明暗 2`() {
+    fun `每套配色都覆盖 4 个色组 x 明暗 2`() {
         val all = palettes()
         assertTrue("应有 8 套配色，实际 ${all.size}", all.size == 8)
-        all.forEach { assertTrue("主题 id 缺失", it.themeId in ThemeId.entries) }
+        all.forEach { assertTrue("色组 id 缺失", it.themeId in ThemeId.entries) }
     }
 
+    /**
+     * 反向护栏：卡面必须是真的合成出来的,不能是手写的近似值。
+     *
+     * 旧版这里有一条「生长绿深色与旧版本逐像素一致」，那是 ADR-0001 时代「老用户升级画面零变化」
+     * 的承诺。玻璃体系里那个承诺已经作废（新的卡面是「柔光 + 玻璃」的合成结果，
+     * 不可能是旧像素），所以删掉它、换成这条——合成链一旦断开，下面的 7:1 就是空话。
+     */
     @Test
-    fun `生长绿深色与旧版本逐像素一致`() {
-        // 老版本升级后落在「生长绿 + 深色」，画面必须零变化
-        val p = SeedPalettes.of(ThemeId.GROWTH, dark = true)
-        assertTrue(p.bg == 0xFF0E1210L)
-        assertTrue(p.surface == 0xFF161B18L)
-        assertTrue(p.surfaceHigh == 0xFF1E2521L)
-        assertTrue(p.outline == 0xFF2C3530L)
-        assertTrue(p.textPrimary == 0xFFE8EDE9L)
-        assertTrue(p.textSecondary == 0xFF9AA79FL)
-        assertTrue(p.textTertiary == 0xFF6B7870L)
-        assertTrue(p.accent == 0xFF3FBF7FL)
-        assertTrue(p.accentDim == 0xFF2E8F5BL)
-        assertTrue(p.accentBright == 0xFF5FD69AL)
-        assertTrue(p.accentInk == 0xFF07130CL)
+    fun `卡面与页面底都来自同一份光场`() {
+        ThemeId.entries.forEach { id ->
+            listOf(false, true).forEach { dark ->
+                val look = SeedPalettes.look(id, dark)
+                val p = look.palette
+                assertTrue(
+                    "${id.key}/${if (dark) "dark" else "light"} bg 必须等于光场基色",
+                    p.bg == look.field.base
+                )
+                assertTrue(
+                    "${id.key}/${if (dark) "dark" else "light"} surface 必须等于玻璃卡面",
+                    p.surface == look.glass.body
+                )
+            }
+        }
     }
 
     @Test
@@ -129,13 +123,15 @@ class ThemePaletteTest {
      */
     @Test
     fun `图表色在卡片底上都看得见`() {
-        // 浅色：四套主题共用同一张白卡，只需盯 #FFFFFF
-        val lightSurface = SeedPalettes.of(ThemeId.GROWTH, dark = false).surface
-        ChartPalettes.LIGHT.forEachIndexed { index, color ->
-            assertContrast("chartLight[$index]/surface", color, lightSurface, 3.0)
+        // 浅色：四套色组的页面底不同，卡面的合成结果也不同，四张都要盯
+        ThemeId.entries.forEach { id ->
+            val lightSurface = SeedPalettes.of(id, dark = false).surface
+            ChartPalettes.LIGHT.forEachIndexed { index, color ->
+                assertContrast("${id.key} chartLight[$index]/surface", color, lightSurface, 3.0)
+            }
         }
 
-        // 深色：四套主题的卡片底不相等，最暗与最亮两个都要过
+        // 深色：四套色组的卡面不相等，逐套都要过
         val darkSurfaces = ThemeId.entries.map { SeedPalettes.of(it, dark = true).surface }
         ChartPalettes.DARK.forEachIndexed { index, color ->
             darkSurfaces.forEach { surface ->
@@ -162,31 +158,17 @@ class ThemePaletteTest {
         }
     }
 
-    /** RGB → HSL 的色相角（0~360），只用来算色环间距 */
-    private fun hueOf(argb: Long): Double {
-        val r = ((argb shr 16) and 0xFF).toDouble() / 255.0
-        val g = ((argb shr 8) and 0xFF).toDouble() / 255.0
-        val b = (argb and 0xFF).toDouble() / 255.0
-        val max = maxOf(r, g, b)
-        val min = minOf(r, g, b)
-        val delta = max - min
-        if (delta == 0.0) return 0.0
-        val hue = when (max) {
-            r -> 60.0 * (((g - b) / delta) % 6.0)
-            g -> 60.0 * (((b - r) / delta) + 2.0)
-            else -> 60.0 * (((r - g) / delta) + 4.0)
-        }
-        return (hue + 360.0) % 360.0
-    }
+    /** RGB → HSL 的色相角（0~360），只用来算色环间距。用 `Glass.kt` 里那份实现。 */
+    private fun hueOf(argb: Long): Double = com.binbin.seedtime.ui.theme.hueOf(argb)
 
     @Test
     fun `明暗两套的底色确实方向相反`() {
         ThemeId.entries.forEach { id ->
             val dark = SeedPalettes.of(id, dark = true)
             val light = SeedPalettes.of(id, dark = false)
-            assertTrue("${id.key} 深色底应比浅色底暗", luminance(dark.bg) < luminance(light.bg))
-            assertTrue("${id.key} 深色 surface 应比 bg 亮", luminance(dark.surface) > luminance(dark.bg))
-            assertTrue("${id.key} 浅色 surface 应比 bg 亮", luminance(light.surface) > luminance(light.bg))
+            assertTrue("${id.key} 深色底应比浅色底暗", luminanceOf(dark.bg) < luminanceOf(light.bg))
+            assertTrue("${id.key} 深色 surface 应比 bg 亮", luminanceOf(dark.surface) > luminanceOf(dark.bg))
+            assertTrue("${id.key} 浅色 surface 应比 bg 亮", luminanceOf(light.surface) > luminanceOf(light.bg))
         }
     }
 

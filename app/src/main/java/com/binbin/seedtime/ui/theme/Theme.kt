@@ -23,6 +23,13 @@ import androidx.core.graphics.drawable.toDrawable
 val LocalPalette = staticCompositionLocalOf { SeedPalettes.darkOf(ThemeId.DEFAULT) }
 
 /**
+ * 当前生效的完整外观（色表 + 光场 + 玻璃参数）。
+ *
+ * 三者必须一起切换：玻璃卡面是按光场算出来的，只换色表不换光场，卡面就会「透」错颜色。
+ */
+val LocalLiquid = staticCompositionLocalOf { SeedPalettes.look(ThemeId.DEFAULT, dark = true) }
+
+/**
  * 主题入口。
  *
  * 不做动态取色（Android 12+ wallpaper 取色）——主色由用户显式选择，
@@ -45,6 +52,7 @@ fun SeedTimeTheme(
         ThemeMode.DARK -> true
     }
     val palette = SeedPalettes.of(themeId, dark)
+    val look = SeedPalettes.look(themeId, dark)
 
     // 状态栏/导航栏图标明暗必须跟着走：enableEdgeToEdge 之后是透明栏，
     // 浅色底上若还是白色图标就等于没有图标。
@@ -61,7 +69,7 @@ fun SeedTimeTheme(
         }
     }
 
-    CompositionLocalProvider(LocalPalette provides palette) {
+    CompositionLocalProvider(LocalPalette provides palette, LocalLiquid provides look) {
         MaterialTheme(
             colorScheme = palette.toColorScheme(),
             typography = Typography,

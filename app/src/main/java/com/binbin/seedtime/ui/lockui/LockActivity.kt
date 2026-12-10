@@ -6,7 +6,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,10 +44,10 @@ import com.binbin.seedtime.service.FocusTimerService
 import com.binbin.seedtime.service.LockAccessibilityService
 import com.binbin.seedtime.service.LockAdminReceiver
 import com.binbin.seedtime.ui.lock.EscapeDialog
+import com.binbin.seedtime.ui.components.glass.lightBackdrop
 import com.binbin.seedtime.ui.theme.SeedPalettes
 import com.binbin.seedtime.ui.theme.SeedTimeThemeFromSettings
 import com.binbin.seedtime.ui.theme.Accent
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 
@@ -141,7 +140,10 @@ private fun LockScreen(onFinished: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
+            // 锁机页也走同一层柔光场（深色形态）。它与无障碍遮罩同源：
+            // 遮罩是原生 TextView，只能取 `SeedPalettes.darkOf()` 的纯色，
+            // 所以这里的底色仍以那个纯色为基准，柔光只是在这之上很淡的一层。
+            .lightBackdrop()
             .systemBarsPadding()
     ) {
         Column(
