@@ -11,6 +11,7 @@
 - **数据库**：schema **v2**（v1→2 为显式迁移，见 `data/db/MigrationPlan.kt`）；新增项目、任务、子任务、收集箱、每周回顾五张表
 - **底部导航**：5 个页签（首页 / 账本 / 任务 / 成就 / 设置）；收集箱、项目、每周回顾是任务页下的二级页
 - **核心约束**：**唯一的联网行为是检查更新**（一次 GET GitHub Releases API，不携带任何用户数据、不做统计上报，且默认不自动检查）；专注记录用 SHA-256 哈希链防篡改；退出 PIN 用 PBKDF2-HMAC-SHA256 加盐哈希
+- **锁屏专注页**：`ui/lockui/LockActivity` 一个 Activity 两种模式（锁机模式 / 展示模式，由 `domain/lock/LockScreenGate.isLockMode()` 统一判定：计时锁定 | 运行时锁定 | 定时锁机）；展示模式默认关，开关在设置「番茄」分区；「专注时保持屏幕常亮」默认开；常驻通知在 Android 16+ 请求提升为 Live Update（需 `POST_PROMOTED_NOTIFICATIONS`，不涉及联网）。**熄屏 / 解锁广播由服务监听**（页面先 onStop 再收广播，会丢事件）。**真·AOD 第三方做不到**，能力边界写在 `docs/locking-capability.md` §1.1，决策与真机结论见 **ADR-0004**
 - **依赖管理**：版本统一在 `gradle/libs.versions.toml` 声明；仓库已配阿里云镜像（国内本地默认走），`FAIL_ON_PROJECT_REPOS` 生效。**CI 用 `SEEDTIME_NO_MIRROR=1` 关掉镜像直连官方源**——境外 runner 上阿里云镜像会让 Gradle 插件解析直接失败（KSP marker 在官方源都存在，却报 `not found in any of the following sources`）
 - **仓库状态**：已 `git init`，远端 GitHub（wangpanbin/SeedTime），默认分支 `main`；CI 在 `.github/workflows/`（PR 门禁 + tag 发版），发版手册见 `docs/release.md`
 
@@ -75,6 +76,7 @@ app/src/main/java/com/binbin/seedtime/
 ├── service/       # 前台计时服务（含暂停）、无障碍拦截、开机/时间变更广播、提醒 Worker、成就同步、定时锁机 Worker、更新检查 Worker
 ├── ui/            # Compose 页面（按功能分目录）、主题、导航、动效
 │   ├── theme/     # Palette.kt / Glass.kt（纯 Kotlin）+ Color.kt / Theme.kt（Compose 桥接）
+│   ├── lockui/    # 锁屏专注页（一个 Activity 两种模式）、进度环 FocusRing
 │   ├── components/glass/  # 玻璃卡、柔光场、完成仪式、液态刻度尺、弯月水杯
 │   ├── motion/    # MotionSpec（纯 Kotlin 数字）+ MotionEasing / DropletOverlay
 │   └── prism/     # 棱镜开屏
@@ -106,6 +108,7 @@ app/src/main/java/com/binbin/seedtime/
 - 外观是**液态玻璃矩阵**：4 个柔光色组（生长绿 / 海蓝 / 樱粉 / 紫罗兰）× 明暗三态（跟随系统 / 浅色 / 深色）。`theme_id` 四个旧 key 一个没改，只是语义从「主题」变成「柔光色组」，所以 DataStore 与导出文件零迁移（见 **ADR-0003**，它取代了 ADR-0001 的色表机制）。锁机全屏页跟深色形态，无障碍遮罩维持纯色
 - 色值分两层：**功能色**（文本 / 强调 / 语义）手写在 `ui/theme/Palette.kt` 的 `RawStops`；**面与描边**不手写，由 `ui/theme/Glass.kt` 的 `LightField` + `GlassTokens` **合成**得出（`Palette.surface` 就是画出来的那个不透明色）。两个文件都是纯 Kotlin（不 import Compose/Android），Compose 层与无障碍服务共用；`ui/theme/Color.kt` 是`@Composable` 只读属性的桥接层，签名未变（280+ 调用点零改动）。不做动态取色
 - 玻璃是**拟态**的：`minSdk 24` 上没有模糊可用（`Modifier.blur` 无效、`RenderEffect` 要 31），立体感靠「清透面 + 顶左 1.4dp 渐变棱 + 同色焦散底影」；**禁止引入任何模糊**（ADR-0003 决策 4）
+- **锁屏专注页是全站唯一的近黑底例外**：底色取 `ui/theme/Glass.kt` 的 `LockScreenField`（基色 `#050806`，柔光 α 0.06）——这个页面会长时间常亮，亮底既耗电又烧屏。它仍不是纯黑，而且绘制与断言用的是同一份数据（ADR-0004 决策 2）
 - 玻璃只给**页面级容器卡**（`SectionCard` / `GlassContainer`）：`MaterialTheme.colorScheme.surface` 永远映射到不透明合成色，Dialog / Chip / TextField 不进玻璃（ADR-0003 决策 5）
 - 「二八法则」：全站只有**首页计时卡 + 账本主数字卡**两块允许 `glow = true` 透彩光，其余卡片必须无色
 - 动效集中在 `ui/motion/`：`MotionSpec` 只放数字（纯 Kotlin，JVM 可测），`MotionEasing` 才建 Compose 对象。**展开 / 收起一律 200ms、硬上限 340ms**；零重影靠「共享元素只包卡面骨架 + 文字 0–60ms 隐去 / 100–200ms 浮现」这套机制，不靠调参。动效只用 `Animatable` / `animateFloatAsState`，不在组合期做耗时计算
@@ -117,7 +120,7 @@ app/src/main/java/com/binbin/seedtime/
 
 ## 测试
 
-- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，**211 个用例 / 26 个测试类**，均在 `app/src/test/`；其中 `ui/theme/GlassContrastTest` 是玻璃的合成后对比度与合成链可复算护栏，`ui/theme/ThemePaletteTest` 是色表语义、图表色板 3:1 与色相间距护栏，`ui/motion/MotionSpecTest` 是 200ms / 0–60ms / 100–200ms 等**时序关系**的护栏（防止后人把时长改回 400ms），`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/stats/HourlyDistributionTest` 是 24 小时时段分布的拆分/夏令时护栏，`domain/task/*` 是任务体系、项目可见性与重复任务展开护栏，`domain/review/WeeklyReviewRulesTest` 是回顾汇总与报告数字护栏，`domain/goal/GoalRulesTest` 是目标达标与差额护栏，`domain/lock/LockPrerequisitesTest` / `ScheduledLockWindowTest` 是锁机前置条件与跨零点窗口护栏，`data/db/MigrationPlanTest` 是「漏写迁移」的唯一护栏，`data/db/BackfillChainTest` 是补录的插入序语义护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值向后兼容护栏，`domain/update/*` 是版本比较与 GitHub JSON 解析护栏，都不依赖 Android 运行时）
+- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，**237 个用例 / 30 个测试类**，均在 `app/src/test/`；其中 `ui/theme/GlassContrastTest` 是玻璃的合成后对比度与合成链可复算护栏（含锁屏近黑底 `LockScreenField` 在 4 个色组上的可读性），`ui/theme/ThemePaletteTest` 是色表语义、图表色板 3:1 与色相间距护栏，`ui/motion/MotionSpecTest` 是 200ms / 0–60ms / 100–200ms 等**时序关系**的护栏（防止后人把时长改回 400ms），`domain/timer/RingProgressTest` 是进度环的除零/越界/单调递减护栏，`domain/quote/EncouragementRulesTest` 是鼓励语阶段判定与语料完整性护栏，`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/stats/HourlyDistributionTest` 是 24 小时时段分布的拆分/夏令时护栏，`domain/task/*` 是任务体系、项目可见性与重复任务展开护栏，`domain/review/WeeklyReviewRulesTest` 是回顾汇总与报告数字护栏，`domain/goal/GoalRulesTest` 是目标达标与差额护栏，`domain/lock/LockPrerequisitesTest` / `ScheduledLockWindowTest` 是锁机前置条件与跨零点窗口护栏，`data/db/MigrationPlanTest` 是「漏写迁移」的唯一护栏，`data/db/BackfillChainTest` 是补录的插入序语义护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值向后兼容护栏，`domain/update/*` 是版本比较与 GitHub JSON 解析护栏，都不依赖 Android 运行时）
 - **动效没有自动化验收**（无 UI 测试、无截图基线，ADR-0003 已记录这个取舍）：手感必须按 `docs/acceptance-liquid-glass.md` 在真机上逐项签收
 - 仪器测试：`.\gradlew.bat connectedDebugAndroidTest`（`app/src/androidTest/` 目前只有默认模板用例，没有 Compose UI 测试）
 - Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 50 条 + 2 hints，均非阻塞项：主要是资源未使用、依赖可升级（GradleDependency）与 `UseKtx` / `InlinedApi` / `OldTargetApi` 这类；v2 新增的 `MissingPermission`（定时锁机通知）与 `LocalContextGetResourceValueCall`（事件回调里取字符串）已用带注释的 `@SuppressLint` 逐点说明，没有全局关规则。`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）

@@ -43,7 +43,7 @@ app/src/main/java/com/binbin/seedtime/
 1. **domain 层不 import android.***：所有判断逻辑（状态机、聚合、规则、配额、时钟风控）都是纯函数，才能在 `app/src/test` 里以 JVM 单测覆盖。这是本项目测试策略的地基。
 2. **Service 是唯一的状态写入方**：`TimerState` 由 `FocusTimerService` 持有（状态变量放在 companion，UI 冷启动也能读到 IDLE），界面只 `collectAsState` + 发 Intent 命令。
 3. **页面不接触 NavController**：所有导航接线集中在 `ui/nav/SeedTimeNavHost.kt`，页面签名统一 `XxxScreen(onBack: () -> Unit)`。
-4. **一个 Activity**：`MainActivity`（主页签）与 `LockActivity`（独立 task、全屏锁机界面）。
+4. **一个 Activity**：`MainActivity`（主页签）与 `LockActivity`（独立 task、全屏锁屏专注页：锁机模式 / 展示模式两种，见 ADR-0004）。
 
 ## 2. 数据流
 
@@ -166,8 +166,7 @@ SeedTimeNavHost（Scaffold + 底部导航）
 
 **定时锁机。** `ScheduledLockWorker` 每 15 分钟检查一次当前是否落在每日窗口内
 （`domain/lock/ScheduledLockWindow`，支持跨零点），落在窗口内就复用既有锁机流程：
-写 `LockRuntime` + 推白名单给无障碍服务 + 常驻通知 + 尽力拉起 `LockActivity`。
-不申请精确闹钟权限，界面如实标注「最晚可能晚 15 分钟生效」。
+写 `LockRuntime` + 推白名单给无障碍服务 + 常驻通知 + 尽力拉起 `LockActivity`。不申请精确闹钟权限，界面如实标注「最晚可能晚 15 分钟生效」。
 
 **重复任务。** 模板行（`isTemplate = true`，`repeatRule = DAILY`）由 `RepeatExpander`
 在应用启动与打开任务页时展开成当天实例；`(templateId, instanceDay)` 上有唯一索引，展开幂等。
