@@ -192,28 +192,28 @@ AGENTS.md 写着「首页一个字不改」。本轮把一键时长 chips 换成
 
 ## Steps
 
-- [ ] **包 A（分支 `feat/glass-appearance`）**
-  - [ ] `ui/theme/Glass.kt`：阈值 const、`composite()`、`LiquidPalettes.of(id, dark)` 算最坏合成点
-  - [ ] `GlassContrastTest` 先写（红）→ 再让 `LiquidPalettes` 变绿 ⇒ 护栏先于实现
-  - [ ] `ThemePaletteTest` 删「逐像素一致」、其余改指合成实色
-  - [ ] `LightBackdrop` + `GlassContainer`（棱 / 焦散影 / 同心圆角）+ `SectionCard` 改造
-  - [ ] 两块主角卡透彩光；锁机页深色玻璃形态
-  - [ ] `assembleDebug` + `testDebugUnitTest` + `lintDebug`
-- [ ] **包 B（`feat/completion-ceremony`）**
-  - [ ] `MotionSpec` + `MotionSpecTest`（先红后绿）
-  - [ ] 删 `LineThrough`，标题 α 0.56，「完成于 HH:MM」胶囊
-  - [ ] `CompletionCeremony` Canvas 星花粒子（位移在 `remember` 预计算）
-  - [ ] 大数字 tnum + 合焦；`CrescentCup` 替换账本日目标文字
-- [ ] **包 C（`feat/liquid-motion`）**
-  - [ ] 显式加 `androidx.compose.animation`；`SharedTransitionLayout` 包 `NavHost`
-  - [ ] `Routes.TASK_DETAIL` + `TaskDetailScreen` + `sharedBounds`（文字不入共享层）
-  - [ ] 零重影两段计时（0–60 / 100–200）
-  - [ ] `LiquidMinuteScale` 替换首页时长 chips（守住「点一下就能选」）
-  - [ ] `DropletOverlay` 两条同屏轨迹（写库立即、显示滞后到落点）
-- [ ] **包 D（`feat/prism-reveal`）**
-  - [ ] `PrismReveal` 0.85s + `window_background` 换基色
-  - [ ] 设置页「重播开屏」
-- [ ] **收尾**：ADR-0002、AGENTS.md、GLOSSARY.md、`docs/` 验收脚本
+- [x] **包 A（分支 `feat/glass-appearance`）**
+  - [x] `ui/theme/Glass.kt`：阈值 const、`composite()`、`LiquidPalettes.of(id, dark)` 算最坏合成点
+  - [x] `GlassContrastTest` 先写（红）→ 再让 `LiquidPalettes` 变绿 ⇒ 护栏先于实现
+  - [x] `ThemePaletteTest` 删「逐像素一致」、其余改指合成实色
+  - [x] `LightBackdrop` + `GlassContainer`（棱 / 焦散影 / 同心圆角）+ `SectionCard` 改造
+  - [x] 两块主角卡透彩光；锁机页深色玻璃形态
+  - [x] `assembleDebug` + `testDebugUnitTest` + `lintDebug`
+- [x] **包 B（`feat/completion-ceremony`）**
+  - [x] `MotionSpec` + `MotionSpecTest`（先红后绿）
+  - [x] 删 `LineThrough`，标题 α 0.56，「完成于 HH:MM」胶囊
+  - [x] `CompletionCeremony` Canvas 星花粒子（位移在 `remember` 预计算）
+  - [x] 大数字 tnum + 合焦；`CrescentCup` 替换账本日目标文字
+- [x] **包 C（`feat/liquid-motion`）**
+  - [x] 显式加 `androidx.compose.animation`；`SharedTransitionLayout` 包 `NavHost`
+  - [x] `Routes.TASK_DETAIL` + `TaskDetailScreen` + `sharedBounds`（文字不入共享层）
+  - [x] 零重影两段计时（0–60 / 100–200）
+  - [x] `LiquidMinuteScale` 替换首页时长 chips（守住「点一下就能选」）
+  - [x] `DropletOverlay` 两条同屏轨迹（写库立即、显示滞后到落点）
+- [x] **包 D（`feat/prism-reveal`）**
+  - [x] `PrismReveal` 0.85s + `window_background` 换基色
+  - [x] 设置页「重播开屏」
+- [x] **收尾**：ADR-0002、AGENTS.md、GLOSSARY.md、`docs/acceptance-liquid-glass.md`
 
 ## Verification
 

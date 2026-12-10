@@ -73,7 +73,11 @@ app/src/main/java/com/binbin/seedtime/
 │   ├── dday/      # D-Day 类型（存储 key + 旧中文兼容）
 │   └── quote/     # 励志语
 ├── service/       # 前台计时服务（含暂停）、无障碍拦截、开机/时间变更广播、提醒 Worker、成就同步、定时锁机 Worker、更新检查 Worker
-├── ui/            # Compose 页面（按功能分目录）、主题、导航
+├── ui/            # Compose 页面（按功能分目录）、主题、导航、动效
+│   ├── theme/     # Palette.kt / Glass.kt（纯 Kotlin）+ Color.kt / Theme.kt（Compose 桥接）
+│   ├── components/glass/  # 玻璃卡、柔光场、完成仪式、液态刻度尺、弯月水杯
+│   ├── motion/    # MotionSpec（纯 Kotlin 数字）+ MotionEasing / DropletOverlay
+│   └── prism/     # 棱镜开屏
 ├── di/            # 手写依赖容器 ServiceLocator（刻意不引 Hilt/Koin）
 ├── audio/         # 白噪音播放
 └── util/          # Pbkdf2、PinHasher、AchievementText（成就 code → 文案资源）
@@ -82,9 +86,9 @@ app/src/main/java/com/binbin/seedtime/
 - `app/schemas/` —— Room 导出 schema，改实体后须同步提交
 - `artwork/` —— 应用图标与封面素材：提示词、抠图结果、密度切图脚本；说明见 `artwork/README.md`
 - `app/src/main/res/mipmap-*/` —— 启动图标：legacy 方形/圆形 + 自适应图标三层（背景/前景/monochrome），见 `artwork/README.md`
-- `docs/` —— 架构说明、锁机能力边界、权限与 ROM 引导、导出格式、**真机手动验收脚本**
+- `docs/` —— 架构说明、锁机能力边界、权限与 ROM 引导、导出格式、**真机手动验收脚本**（`manual-acceptance.md` 是功能验收，`acceptance-liquid-glass.md` 是玻璃与动效的主观项验收）
+- `docs/adr/` —— 架构决策记录：`0001` 外观（已被取代，但“4 色相 × 明暗三态 / 锁机固定深色 / 不做动态取色”仍成立）、**`0002` 液态玻璃（现行外观机制：合成后对比度、拟态玻璃、零重影时序）**
 - `docs/agents/` —— 工程技能配置：issue tracker、triage 标签表、domain 文档消费规则
-- `docs/adr/` —— 架构决策记录（ADR），由 `/domain-modeling` 增量创建
 - `docs/spec/` —— 迭代规格文档（`seedtime-v2.md`）；根目录 `GLOSSARY.md` 是统一语言表
 - `.github/workflows/` —— CI 门禁（`ci.yml`）与发版（`release.yml`）；改 workflow 后先在临时分支 `workflow_dispatch` 试跑，别直接打 tag
 - `tools/` —— 本机辅助脚本：数据库查询、界面截图、素材生成、`gen_release_keystore.py`（生成 release keystore 并写 `local.properties`）
@@ -99,17 +103,22 @@ app/src/main/java/com/binbin/seedtime/
   - 导入失败：`DataImporter.Result(failure, chainBrokenAt)` 只用枚举回报，提示语由 `ui/settings/SettingsScreen.kt` 映射。
   - 存储值同理：落库存**稳定 key** 而不是展示名（`domain/dday/DdayKind`），旧中文值在 `from()` 里做迁移别名兼容，不改数据库也不丢行。
 - 反例（刻意保留，不要拿它们当惯例）：`domain/quote/Quotes.kt` 的憲志语、`data/export/DataExporter.kt` 的 CSV 表头与状态列 —— 前者是语料而不是标签，后者是 `docs/data-format.md` 里已固定的文件格式契约。
-- 外观是**可切换矩阵**：4 个主题（生长绿 / 海蓝 / 樱粉 / 紫罗兰）× 明暗三态（跟随系统 / 浅色 / 深色）；锁机全屏页固定深色，只跟随强调色
-- 全部色值集中在 `ui/theme/Palette.kt`（**纯 Kotlin，不 import Compose/Android**，Compose 层与无障碍服务共用）；`ui/theme/Color.kt` 只是 15 个 `@Composable` 只读属性。不做动态取色（wallpaper 取色会让主题矩阵失去唯一事实源）
-- 另有**独立于主题的图表色板** `ChartPalettes`（同文件，明暗各 8 色）：账本页科目占比环的扇区色，同一科目在 4 个主题下必须同色，否则「颜色 → 科目」的记忆每换一次主题就作废。扇区色位由 `domain/stats/SliceColors.kt` 按 subjectId 哈希 + 线性探测算出（看起来随机、实则稳定，同一张图不撞色）；**不要再给科目另造一套配色**，`SubjectEntity.colorHex` 只服务于科目管理页自己的色点
-- **改色值必须让 `ThemePaletteTest` 的 WCAG 对比度断言保持全绿**（4 主题 × 明暗 2 = 8 套全覆盖）；图表色板按**非文本图形口径 3:1** 断言（不能套正文的 4.5/7:1，否则为了凑对比度会把扇区色压成一片灰）
+- 外观是**液态玻璃矩阵**：4 个柔光色组（生长绿 / 海蓝 / 樱粉 / 紫罗兰）× 明暗三态（跟随系统 / 浅色 / 深色）。`theme_id` 四个旧 key 一个没改，只是语义从「主题」变成「柔光色组」，所以 DataStore 与导出文件零迁移（见 **ADR-0002**，它取代了 ADR-0001 的色表机制）。锁机全屏页跟深色形态，无障碍遮罩维持纯色
+- 色值分两层：**功能色**（文本 / 强调 / 语义）手写在 `ui/theme/Palette.kt` 的 `RawStops`；**面与描边**不手写，由 `ui/theme/Glass.kt` 的 `LightField` + `GlassTokens` **合成**得出（`Palette.surface` 就是画出来的那个不透明色）。两个文件都是纯 Kotlin（不 import Compose/Android），Compose 层与无障碍服务共用；`ui/theme/Color.kt` 是`@Composable` 只读属性的桥接层，签名未变（280+ 调用点零改动）。不做动态取色
+- 玻璃是**拟态**的：`minSdk 24` 上没有模糊可用（`Modifier.blur` 无效、`RenderEffect` 要 31），立体感靠「清透面 + 顶左 1.4dp 渐变棱 + 同色焦散底影」；**禁止引入任何模糊**（ADR-0002 决策 4）
+- 玻璃只给**页面级容器卡**（`SectionCard` / `GlassContainer`）：`MaterialTheme.colorScheme.surface` 永远映射到不透明合成色，Dialog / Chip / TextField 不进玻璃（ADR-0002 决策 5）
+- 「二八法则」：全站只有**首页计时卡 + 账本主数字卡**两块允许 `glow = true` 透彩光，其余卡片必须无色
+- 动效集中在 `ui/motion/`：`MotionSpec` 只放数字（纯 Kotlin，JVM 可测），`MotionEasing` 才建 Compose 对象。**展开 / 收起一律 200ms、硬上限 340ms**；零重影靠「共享元素只包卡面骨架 + 文字 0–60ms 隐去 / 100–200ms 浮现」这套机制，不靠调参。动效只用 `Animatable` / `animateFloatAsState`，不在组合期做耗时计算
+- 另有**独立于色组的图表色板** `ChartPalettes`（`Palette.kt`，明暗各 8 色）：账本页科目占比环的扇区色，同一科目在 4 个色组下必须同色，否则「颜色 → 科目」的记忆每换一次外观就作废。扇区色位由 `domain/stats/SliceColors.kt` 按 subjectId 哈希 + 线性探测算出（看起来随机、实则稳定，同一张图不撞色）；**不要再给科目另造一套配色**，`SubjectEntity.colorHex` 只服务于科目管理页自己的色点
+- **改色值必须让两套护栏同时保持全绿**：`GlassContrastTest`（合成后对比度：正文 7:1 / 弱化 4.5:1 / 图形 3:1，4 色组 × 明暗 2 = 8 套全覆盖；外加装饰层 alpha 与饱和度上限）与 `ThemePaletteTest`（色表语义、图表色板 3:1 图形口径与色相间距）。改色之后跑不过，说明新色真的读不清，不要去调松阈值
 - 界面坚持「少字」：功能说明写进 `docs/`，界面上只留结论与状态
 - 依赖必须先进 `libs.versions.toml`，不要在模块内自加仓库
 - **不要在静态字段里持有 Context 或服务实例**：无障碍服务曾用 `companion object` 强引用自身（服务→overlay View→Context），lint 报 `StaticFieldLeak`；现改用 `WeakReference`，见 `service/LockAccessibilityService.kt`
 
 ## 测试
 
-- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，**193 个用例 / 23 个测试类**，均在 `app/src/test/`；其中 `ui/theme/ThemePaletteTest` 是纯 JVM 的 WCAG 对比度护栏（含图表色板的 3:1 图形口径与色相间距），`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/stats/HourlyDistributionTest` 是 24 小时时段分布的拆分/夏令时护栏，`domain/task/*` 是任务体系、项目可见性与重复任务展开护栏，`domain/review/WeeklyReviewRulesTest` 是回顾汇总与报告数字护栏，`domain/goal/GoalRulesTest` 是目标达标与差额护栏，`domain/lock/LockPrerequisitesTest` / `ScheduledLockWindowTest` 是锁机前置条件与跨零点窗口护栏，`data/db/MigrationPlanTest` 是「漏写迁移」的唯一护栏，`data/db/BackfillChainTest` 是补录的插入序语义护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值向后兼容护栏，`domain/update/*` 是版本比较与 GitHub JSON 解析护栏，都不依赖 Android 运行时）
+- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，**211 个用例 / 26 个测试类**，均在 `app/src/test/`；其中 `ui/theme/GlassContrastTest` 是玻璃的合成后对比度与合成链可复算护栏，`ui/theme/ThemePaletteTest` 是色表语义、图表色板 3:1 与色相间距护栏，`ui/motion/MotionSpecTest` 是 200ms / 0–60ms / 100–200ms 等**时序关系**的护栏（防止后人把时长改回 400ms），`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/stats/HourlyDistributionTest` 是 24 小时时段分布的拆分/夏令时护栏，`domain/task/*` 是任务体系、项目可见性与重复任务展开护栏，`domain/review/WeeklyReviewRulesTest` 是回顾汇总与报告数字护栏，`domain/goal/GoalRulesTest` 是目标达标与差额护栏，`domain/lock/LockPrerequisitesTest` / `ScheduledLockWindowTest` 是锁机前置条件与跨零点窗口护栏，`data/db/MigrationPlanTest` 是「漏写迁移」的唯一护栏，`data/db/BackfillChainTest` 是补录的插入序语义护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值向后兼容护栏，`domain/update/*` 是版本比较与 GitHub JSON 解析护栏，都不依赖 Android 运行时）
+- **动效没有自动化验收**（无 UI 测试、无截图基线，ADR-0002 已记录这个取舍）：手感必须按 `docs/acceptance-liquid-glass.md` 在真机上逐项签收
 - 仪器测试：`.\gradlew.bat connectedDebugAndroidTest`（`app/src/androidTest/` 目前只有默认模板用例，没有 Compose UI 测试）
 - Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 50 条 + 2 hints，均非阻塞项：主要是资源未使用、依赖可升级（GradleDependency）与 `UseKtx` / `InlinedApi` / `OldTargetApi` 这类；v2 新增的 `MissingPermission`（定时锁机通知）与 `LocalContextGetResourceValueCall`（事件回调里取字符串）已用带注释的 `@SuppressLint` 逐点说明，没有全局关规则。`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
 - **`domain/` 层必须保持零 Android 依赖**（当前已成立），这样计时、聚合、判定逻辑都能用 JVM 单测覆盖；新增业务规则先补 JVM 单测
