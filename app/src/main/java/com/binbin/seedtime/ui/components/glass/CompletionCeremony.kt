@@ -60,24 +60,26 @@ fun CompletionCeremony(
             )
         }
     }
-    val progress = remember { Animatable(1f) }
-    var wasActive by remember { mutableStateOf(active) }
+    // 入场即播：调用方（TasksScreen 的 Popup）每次换一个新实例，
+    // 所以初值必须取决于 active，而不是「上一次是什么」。
+    // 曾经的 `wasActive = mutableStateOf(active)` 让它永远看不到「从 false 变 true」那一瞬，
+    // progress 停在 1f，星花一颗也不会画出来（真机上就是不亮的）。
+    val progress = remember { Animatable(if (active) 0f else 1f) }
 
     LaunchedEffect(active) {
-        if (active && !wasActive) {
+        if (active) {
             progress.snapTo(0f)
             progress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(MotionSpec.CEREMONY_MS, easing = CeremonyEasing)
             )
         }
-        wasActive = active
     }
 
-    val t = progress.value
-    if (t >= 1f) return
-
     Canvas(modifier = modifier.fillMaxSize()) {
+        // 在**绘制阶段**读动画值：读在组合期会让整棵子树逐帧重组
+        val t = progress.value
+        if (t >= 1f) return@Canvas
         val center = Offset(size.width / 2f, size.height / 2f)
         val unit = size.minDimension / 40f
         // 前 60% 起飞，后 40% 淡出：寿命短的粒子才像「光」，寿命长的像「碎片」

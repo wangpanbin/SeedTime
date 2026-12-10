@@ -20,15 +20,6 @@ class GlassContrastTest {
         return "${p.themeId.key}/${if (p.dark) "dark" else "light"}"
     }
 
-    private fun assertContrast(name: String, fg: Long, bg: Long, min: Double) {
-        val ratio = contrastOf(fg, bg)
-        assertTrue(
-            "$name 对比度 ${"%.2f".format(ratio)}:1 低于要求 $min:1" +
-                "（fg=#${fg.toString(16)} bg=#${bg.toString(16)}）",
-            ratio >= min
-        )
-    }
-
     @Test
     fun `4 个色组 × 明暗共 8 套，一套都不能少`() {
         val all = LiquidPalettes.all()

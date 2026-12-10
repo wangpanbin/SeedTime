@@ -84,8 +84,8 @@ private val LightChartColors: List<Color> = ChartPalettes.LIGHT.map { it.toColor
 private val DarkChartColors: List<Color> = ChartPalettes.DARK.map { it.toColor() }
 
 /**
- * 图表扇区色板（科目占比环用）。明暗各一套、与主题色相无关：
- * 同一科目在 4 个主题下都是同一色，「颜色 → 科目」的记忆不会因为换主题而作废。
+ * 图表扇区色板（科目占比环用）。明暗各一套、与柔光色组无关：
+ * 同一科目在 4 个色组下都是同一色，「颜色 → 科目」的记忆不会因为换外观而作废。
  *
  * 下标由 `domain/stats/SliceColors.kt` 算好；「未分类」不占色板，由调用方用中性灰。
  */

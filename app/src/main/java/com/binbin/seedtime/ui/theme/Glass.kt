@@ -252,7 +252,7 @@ data class LiquidLook(
  *
  * 键仍是 [ThemeId] 的四个旧 key（`growth` / `ocean` / `blossom` / `violet`），语义从
  * 「主题」改成「柔光色组」：落库的 key 一个都没变，所以 DataStore、导出文件、
- * `ThemeId.from()` 的向后兼容全部不需要迁移（见 ADR-0002 决策 1）。
+ * `ThemeId.from()` 的向后兼容全部不需要迁移（见 ADR-0003 决策 1）。
  *
  * 8 套在类初始化时一次算完并存表：颜色推导里有浮点运算与对比度计算，绝不能放进组合期逐帧重算。
  */

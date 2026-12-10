@@ -30,12 +30,14 @@ val LocalPalette = staticCompositionLocalOf { SeedPalettes.darkOf(ThemeId.DEFAUL
 val LocalLiquid = staticCompositionLocalOf { SeedPalettes.look(ThemeId.DEFAULT, dark = true) }
 
 /**
- * 主题入口。
+ * 外观入口。
  *
- * 不做动态取色（Android 12+ wallpaper 取色）——主色由用户显式选择，
- * 保证「4 个主题 × 明暗 2 种」这个矩阵是唯一事实源，机型之间观感一致。
+ * 参数名里的 `themeId` 是历史命名（落库 key 不能改，见 ADR-0003 决策 1），语义已是**柔光色组**。
  *
- * @param themeId 4 个色相之一
+ * 不做动态取色（Android 12+ wallpaper 取色）——色相由用户显式选择，
+ * 保证「4 个柔光色组 × 明暗 2 种」这个矩阵是唯一事实源，机型之间观感一致。
+ *
+ * @param themeId 4 个柔光色组之一（`ThemeId` 是旧名，不重命名以免动到持久化 key）
  * @param mode 跟随系统 / 浅色 / 深色
  * @param forceDark 非空时忽略 [mode]：锁机全屏页固定深色（浅色锁机会失去阻断感）
  */

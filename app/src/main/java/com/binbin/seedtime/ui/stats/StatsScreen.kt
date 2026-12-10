@@ -339,11 +339,11 @@ fun StatsScreen() {
     }
 }
 
-/** 24 小时分布柱状图。用图表色板的固定强调色，与主题无关。 */
+/** 24 小时分布柱状图。用图表色板的固定强调色，与柔光色组无关。 */
 @Composable
 private fun HourDistribution(slices: List<HourSlice>) {
     val max = slices.maxOfOrNull { it.millis }?.coerceAtLeast(1L) ?: 1L
-    // 图表色板与主题色相无关：换主题时同一张图的颜色不变（spec：与主题无关的固定配色）
+    // 图表色板与色组无关：换色组时同一张图的颜色不变（spec：与外观无关的固定配色）
     val barColor = ChartColors.first()
     Canvas(
         modifier = Modifier

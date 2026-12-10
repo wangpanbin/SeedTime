@@ -84,7 +84,10 @@ import kotlin.math.roundToInt
 /**
  * 任务页（底部第五个页签）。
  *
- * 首页一个字不改：不想用任务时依然三秒开始专注。
+ * 首页只保留一键专注的主干：不想用任务时依然三秒开始专注。
+ * 液态玻璃改造把首页的「一键时长」从 chips 换成了液态刻度尺（见 ADR-0003）：
+ * 那是对「一个字不改」的**唯一一次明确破例**，代价与底线写在
+ * `plans/app-craft-v3-liquid-glass.md` 的 Q10 与 `docs/spec/seedtime-v2.md`。
  * 收集箱、项目、每周回顾都是这里的二级页，底部栏不会再变长。
  */
 @Composable
@@ -196,6 +199,11 @@ fun TasksScreen(
         onOpenTask(task.id)
     }
 
+    /** 从任务起一次专注：计时服务是唯一事实源，界面只负责把参数递过去 */
+    fun startFocus(task: TaskEntity) {
+        scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
+    }
+
     /**
      * 勾选 / 取消勾选。
      *
@@ -284,9 +292,7 @@ fun TasksScreen(
             hiddenTaskId = openingTaskId,
             onToggle = ::toggleTask,
             onClick = ::openDetail,
-            onFocus = { task ->
-                scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
-            }
+            onFocus = ::startFocus
         )
 
         TaskSection(
@@ -486,7 +492,7 @@ private fun TaskSection(
 
     Spacer(Modifier.height(10.dp))
     SectionCard(
-        title = "$title（$shownCount）",
+        title = stringResource(R.string.task_section_title, title, shownCount),
         modifier = Modifier
             .onGloballyPositioned { cardBounds = it.boundsInWindow() }
             .dropletLayer(droplets, Accent)
@@ -552,17 +558,22 @@ private fun TaskRow(
         label = "rowTextAlpha"
     )
 
-    // 共享元素的 key 必须与详情页拼出同一个值；整个行参与 sharedBounds，
-    // 而文字此时 alpha 已归零，所以不会与详情页的文字叠在一起。
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .sharedCard(taskCardKey(task.id))
-            .graphicsLayer { alpha = textAlpha }
-    ) {
+    // 共享元素的 key 必须与详情页拼出同一个值。
+    //
+    // **骨架与文字分开**（ADR-0003 决策 6）：进 `sharedBounds` 的只有一个不含子节点的
+    // 空 Box，所以转场抬过去的是卡面矩形，而不是这一行的文字与勾选框。
+    // 之前把整行放进共享层，靠「文字 alpha 归零」掩盖重叠——那是参数，不是机制，
+    // 一旦有人把隐去时长调慢就会立刻出现重影。
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .sharedCard(taskCardKey(task.id))
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer { alpha = textAlpha }
                 .clickable { onClick() }
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically

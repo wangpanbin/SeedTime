@@ -103,10 +103,10 @@ app/src/main/java/com/binbin/seedtime/
   - 导入失败：`DataImporter.Result(failure, chainBrokenAt)` 只用枚举回报，提示语由 `ui/settings/SettingsScreen.kt` 映射。
   - 存储值同理：落库存**稳定 key** 而不是展示名（`domain/dday/DdayKind`），旧中文值在 `from()` 里做迁移别名兼容，不改数据库也不丢行。
 - 反例（刻意保留，不要拿它们当惯例）：`domain/quote/Quotes.kt` 的憲志语、`data/export/DataExporter.kt` 的 CSV 表头与状态列 —— 前者是语料而不是标签，后者是 `docs/data-format.md` 里已固定的文件格式契约。
-- 外观是**液态玻璃矩阵**：4 个柔光色组（生长绿 / 海蓝 / 樱粉 / 紫罗兰）× 明暗三态（跟随系统 / 浅色 / 深色）。`theme_id` 四个旧 key 一个没改，只是语义从「主题」变成「柔光色组」，所以 DataStore 与导出文件零迁移（见 **ADR-0002**，它取代了 ADR-0001 的色表机制）。锁机全屏页跟深色形态，无障碍遮罩维持纯色
+- 外观是**液态玻璃矩阵**：4 个柔光色组（生长绿 / 海蓝 / 樱粉 / 紫罗兰）× 明暗三态（跟随系统 / 浅色 / 深色）。`theme_id` 四个旧 key 一个没改，只是语义从「主题」变成「柔光色组」，所以 DataStore 与导出文件零迁移（见 **ADR-0003**，它取代了 ADR-0001 的色表机制）。锁机全屏页跟深色形态，无障碍遮罩维持纯色
 - 色值分两层：**功能色**（文本 / 强调 / 语义）手写在 `ui/theme/Palette.kt` 的 `RawStops`；**面与描边**不手写，由 `ui/theme/Glass.kt` 的 `LightField` + `GlassTokens` **合成**得出（`Palette.surface` 就是画出来的那个不透明色）。两个文件都是纯 Kotlin（不 import Compose/Android），Compose 层与无障碍服务共用；`ui/theme/Color.kt` 是`@Composable` 只读属性的桥接层，签名未变（280+ 调用点零改动）。不做动态取色
-- 玻璃是**拟态**的：`minSdk 24` 上没有模糊可用（`Modifier.blur` 无效、`RenderEffect` 要 31），立体感靠「清透面 + 顶左 1.4dp 渐变棱 + 同色焦散底影」；**禁止引入任何模糊**（ADR-0002 决策 4）
-- 玻璃只给**页面级容器卡**（`SectionCard` / `GlassContainer`）：`MaterialTheme.colorScheme.surface` 永远映射到不透明合成色，Dialog / Chip / TextField 不进玻璃（ADR-0002 决策 5）
+- 玻璃是**拟态**的：`minSdk 24` 上没有模糊可用（`Modifier.blur` 无效、`RenderEffect` 要 31），立体感靠「清透面 + 顶左 1.4dp 渐变棱 + 同色焦散底影」；**禁止引入任何模糊**（ADR-0003 决策 4）
+- 玻璃只给**页面级容器卡**（`SectionCard` / `GlassContainer`）：`MaterialTheme.colorScheme.surface` 永远映射到不透明合成色，Dialog / Chip / TextField 不进玻璃（ADR-0003 决策 5）
 - 「二八法则」：全站只有**首页计时卡 + 账本主数字卡**两块允许 `glow = true` 透彩光，其余卡片必须无色
 - 动效集中在 `ui/motion/`：`MotionSpec` 只放数字（纯 Kotlin，JVM 可测），`MotionEasing` 才建 Compose 对象。**展开 / 收起一律 200ms、硬上限 340ms**；零重影靠「共享元素只包卡面骨架 + 文字 0–60ms 隐去 / 100–200ms 浮现」这套机制，不靠调参。动效只用 `Animatable` / `animateFloatAsState`，不在组合期做耗时计算
 - 另有**独立于色组的图表色板** `ChartPalettes`（`Palette.kt`，明暗各 8 色）：账本页科目占比环的扇区色，同一科目在 4 个色组下必须同色，否则「颜色 → 科目」的记忆每换一次外观就作废。扇区色位由 `domain/stats/SliceColors.kt` 按 subjectId 哈希 + 线性探测算出（看起来随机、实则稳定，同一张图不撞色）；**不要再给科目另造一套配色**，`SubjectEntity.colorHex` 只服务于科目管理页自己的色点
@@ -118,7 +118,7 @@ app/src/main/java/com/binbin/seedtime/
 ## 测试
 
 - 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，**211 个用例 / 26 个测试类**，均在 `app/src/test/`；其中 `ui/theme/GlassContrastTest` 是玻璃的合成后对比度与合成链可复算护栏，`ui/theme/ThemePaletteTest` 是色表语义、图表色板 3:1 与色相间距护栏，`ui/motion/MotionSpecTest` 是 200ms / 0–60ms / 100–200ms 等**时序关系**的护栏（防止后人把时长改回 400ms），`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/stats/HourlyDistributionTest` 是 24 小时时段分布的拆分/夏令时护栏，`domain/task/*` 是任务体系、项目可见性与重复任务展开护栏，`domain/review/WeeklyReviewRulesTest` 是回顾汇总与报告数字护栏，`domain/goal/GoalRulesTest` 是目标达标与差额护栏，`domain/lock/LockPrerequisitesTest` / `ScheduledLockWindowTest` 是锁机前置条件与跨零点窗口护栏，`data/db/MigrationPlanTest` 是「漏写迁移」的唯一护栏，`data/db/BackfillChainTest` 是补录的插入序语义护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值向后兼容护栏，`domain/update/*` 是版本比较与 GitHub JSON 解析护栏，都不依赖 Android 运行时）
-- **动效没有自动化验收**（无 UI 测试、无截图基线，ADR-0002 已记录这个取舍）：手感必须按 `docs/acceptance-liquid-glass.md` 在真机上逐项签收
+- **动效没有自动化验收**（无 UI 测试、无截图基线，ADR-0003 已记录这个取舍）：手感必须按 `docs/acceptance-liquid-glass.md` 在真机上逐项签收
 - 仪器测试：`.\gradlew.bat connectedDebugAndroidTest`（`app/src/androidTest/` 目前只有默认模板用例，没有 Compose UI 测试）
 - Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 50 条 + 2 hints，均非阻塞项：主要是资源未使用、依赖可升级（GradleDependency）与 `UseKtx` / `InlinedApi` / `OldTargetApi` 这类；v2 新增的 `MissingPermission`（定时锁机通知）与 `LocalContextGetResourceValueCall`（事件回调里取字符串）已用带注释的 `@SuppressLint` 逐点说明，没有全局关规则。`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
 - **`domain/` 层必须保持零 Android 依赖**（当前已成立），这样计时、聚合、判定逻辑都能用 JVM 单测覆盖；新增业务规则先补 JVM 单测

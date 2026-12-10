@@ -16,7 +16,7 @@
         因为 Compose 首帧画的就是柔光场；两边对上了，冷启动就不会出现
         「系统白底 → 彩色场」那一瞬闪变。具体到用户所选色组的精确底色，
         由 MainActivity.applyWindowBackground() 在 setContent 之前同步设给窗口。
-        取舍见 docs/adr/0001-theme-and-appearance.md 与 ADR-0002。
+        取舍见 docs/adr/0001-theme-and-appearance.md 与 ADR-0003。
     -->
     <color name="window_background">#DCEAE4</color>
 </resources>

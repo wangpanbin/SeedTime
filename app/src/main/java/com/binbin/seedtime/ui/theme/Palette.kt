@@ -8,7 +8,7 @@ package com.binbin.seedtime.ui.theme
  *
  * 色值用 `Long` 存 0xAARRGGBB，Compose 侧统一 `Color(value)` 转换。
  *
- * ## 外观体系（ADR-0002 起）
+ * ## 外观体系（ADR-0003 起）
  *
  * 本文件只保留**文本 / 强调 / 语义**这些「功能色」的原始值（[RawStops]）；
  * 「页面底 / 卡面 / 次级面 / 描边」不再手写常量，而是由 [LiquidPalettes] 用柔光场

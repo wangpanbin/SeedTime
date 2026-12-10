@@ -24,15 +24,30 @@ class MotionSpecTest {
     }
 
     @Test
-    fun `强调态时长不得超过硬上限`() {
-        assertTrue(
-            "展开时长 ${MotionSpec.EMPHASIS_DURATION_MS}ms 超过硬上限 ${MotionSpec.EMPHASIS_HARD_CAP_MS}ms",
-            MotionSpec.EMPHASIS_DURATION_MS <= MotionSpec.EMPHASIS_HARD_CAP_MS
+    fun `所有转场时长都不得超过硬上限`() {
+        // 硬上限的意义在于「管住所有转场」。只拿 EMPHASIS_DURATION_MS 跟它比是自证的：
+        // 上一条用例已把展开时长锁在 180~240，那句断言永远是绿的。
+        // 所以把整族转场时长都过一遍——以后新增一个 400ms 的转场会在这里红。
+        val transitions = mapOf(
+            "EMPHASIS_DURATION_MS" to MotionSpec.EMPHASIS_DURATION_MS,
+            "OLD_TEXT_HIDE_END_MS" to MotionSpec.OLD_TEXT_HIDE_END_MS,
+            "NEW_CONTENT_IN_START_MS" to MotionSpec.NEW_CONTENT_IN_START_MS,
+            "NEW_CONTENT_IN_END_MS" to MotionSpec.NEW_CONTENT_IN_END_MS,
+            "NUMBER_FOCUS_MS" to MotionSpec.NUMBER_FOCUS_MS,
+            "DROPLET_FLIGHT_MS" to MotionSpec.DROPLET_FLIGHT_MS
         )
+        transitions.forEach { (name, millis) ->
+            assertTrue(
+                "$name=${millis}ms 超过转场硬上限 ${MotionSpec.EMPHASIS_HARD_CAP_MS}ms",
+                millis <= MotionSpec.EMPHASIS_HARD_CAP_MS
+            )
+        }
         assertTrue(
             "硬上限本身必须低于提示词的 0.35s 红线",
             MotionSpec.EMPHASIS_HARD_CAP_MS < 350
         )
+        // 效果类（完成仪式 460ms / 棱镜开屏 850ms）故意不在这道闸里：
+        // 它们不是「等它结束才能操作」的转场，各自的预算由下面的用例盯着。
     }
 
     @Test

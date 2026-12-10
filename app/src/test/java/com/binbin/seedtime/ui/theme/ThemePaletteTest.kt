@@ -25,15 +25,6 @@ class ThemePaletteTest {
         listOf(SeedPalettes.of(id, dark = true), SeedPalettes.of(id, dark = false))
     }
 
-    private fun assertContrast(name: String, fg: Long, bg: Long, min: Double) {
-        val ratio = contrastOf(fg, bg)
-        assertTrue(
-            "$name 对比度 ${"%.2f".format(ratio)}:1 低于要求 $min:1" +
-                "（fg=#${fg.toString(16)} bg=#${bg.toString(16)}）",
-            ratio >= min
-        )
-    }
-
     @Test
     fun `每套配色都覆盖 4 个色组 x 明暗 2`() {
         val all = palettes()
@@ -158,8 +149,7 @@ class ThemePaletteTest {
         }
     }
 
-    /** RGB → HSL 的色相角（0~360），只用来算色环间距。用 `Glass.kt` 里那份实现。 */
-    private fun hueOf(argb: Long): Double = com.binbin.seedtime.ui.theme.hueOf(argb)
+    /** 图表色在色环上均匀铺开用的色相角，直接取 `Glass.kt` 的实现（不再包一层同名函数） */
 
     @Test
     fun `明暗两套的底色确实方向相反`() {

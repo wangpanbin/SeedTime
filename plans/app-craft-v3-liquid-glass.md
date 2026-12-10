@@ -38,7 +38,7 @@
 | # | 决策 |
 | --- | --- |
 | Q1 | 改造 SeedTime 现有界面，不动包名与业务逻辑 |
-| Q2 | 玻璃**替换**整套外观系统，写 ADR-0002 取代 ADR-0001 |
+| Q2 | 玻璃**替换**整套外观系统，写 ADR-0003 取代 ADR-0001 |
 | Q3 | 本轮四包全上：A 静态质感 / B 完成仪式与数字 / C 转场与物理 / D 棱镜开屏 |
 | Q4 | 拟态玻璃（渐变 + 顶左棱 + 同色焦散影），不引入任何模糊 |
 | Q5 | 4 个 `theme_id` 全部存活，语义改为「柔光色组」⇒ DataStore 零迁移、导出格式不变 |
@@ -134,7 +134,7 @@ AGENTS.md 写着「首页一个字不改」。本轮把一键时长 chips 换成
 1. 刻度尺**不得增加点选步骤**（点一下即选，不允许「拖完再确认」）；
 2. 开始按钮仍是首屏第一眼可点击的大按钮，不被刻度尺挤下去。
 
-同时必须更新 AGENTS.md 与新建 ADR-0002，否则下一个人会以为自己看错了。
+同时必须更新 AGENTS.md 与新建 ADR-0003，否则下一个人会以为自己看错了。
 
 ## Files to modify
 
@@ -155,18 +155,19 @@ AGENTS.md 写着「首页一个字不改」。本轮把一键时长 chips 换成
 | `ui/task/TaskDetailScreen.kt` | 只读任务详情页（共享元素落点） |
 | `app/src/test/java/com/binbin/seedtime/ui/theme/GlassContrastTest.kt` | 合成后对比度 + 阈值断言 |
 | `app/src/test/java/com/binbin/seedtime/ui/motion/MotionSpecTest.kt` | 时序关系断言 |
-| `docs/adr/0002-liquid-glass-appearance.md` | 取代 ADR-0001 |
+| `docs/adr/0003-liquid-glass-appearance.md` | 取代 ADR-0001 |
 
 **改动**
 
 | 路径 | 改动 |
 | --- | --- |
 | `ui/theme/Palette.kt` | 16 token 值改由 `LiquidPalettes` 派生；`ChartPalettes` 原样保留（Q20） |
-| `ui/theme/Color.kt` | 保持 15 个只读属性签名不变（280+ 调用点零改动），新增玻璃相关读取 |
+| `ui/theme/Color.kt` | 保持 14 个只读属性签名不变（280+ 调用点零改动），新增玻璃相关读取 |
 | `ui/theme/Theme.kt` | `ColorScheme.surface` 映射到合成后实色；状态栏/导航栏图标明暗逻辑保留 |
 | `ui/components/Common.kt` | `SectionCard` 换 `GlassContainer`；`NavIcon` 不动（Q13） |
 | `ui/nav/SeedTimeNavHost.kt` | 包 `SharedTransitionLayout` + 挂 `LightBackdrop` + 新路由 |
 | `ui/nav/Routes.kt` | 新增 `TASK_DETAIL` |
+| `ui/nav/SharedTransition.kt` | 共享元素的两个作用域（CompositionLocal）+ `Modifier.sharedCard` |
 | `ui/home/HomeScreen.kt` | 计时卡玻璃化 + 彩光；chips → `LiquidMinuteScale`；飞珠源/靶点 |
 | `ui/task/TasksScreen.kt` | 去 `LineThrough`（:420）+ 完成仪式 + 飞珠靶点 + 打开详情页 |
 | `ui/stats/StatsScreen.kt` | 主数字卡玻璃化 + 彩光；`GoalRow` 换双波水杯 |
@@ -213,7 +214,7 @@ AGENTS.md 写着「首页一个字不改」。本轮把一键时长 chips 换成
 - [x] **包 D（`feat/prism-reveal`）**
   - [x] `PrismReveal` 0.85s + `window_background` 换基色
   - [x] 设置页「重播开屏」
-- [x] **收尾**：ADR-0002、AGENTS.md、GLOSSARY.md、`docs/acceptance-liquid-glass.md`
+- [x] **收尾**：ADR-0003、AGENTS.md、GLOSSARY.md、`docs/acceptance-liquid-glass.md`
 
 ## Verification
 
