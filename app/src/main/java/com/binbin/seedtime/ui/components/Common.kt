@@ -30,6 +30,9 @@ import com.binbin.seedtime.ui.theme.Surface as SurfaceColor
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * 通用组件。界面坚持「少字」：这里只提供结论与状态的排版骨架，
@@ -238,3 +241,15 @@ fun NumberStepper(
         }
     )
 }
+
+/**
+ * 日期格式串也是界面文案：模式里的「月 / 日」是中文，不能写死在代码里。
+ * 各页面共用 `strings.xml` 里的 pattern，后续加语种 / 换排版只改一处。
+ */
+fun formatMonthDay(context: android.content.Context, millis: Long): String =
+    SimpleDateFormat(context.getString(R.string.date_pattern_month_day), Locale.CHINA)
+        .format(Date(millis))
+
+fun formatMonthDayTime(context: android.content.Context, millis: Long): String =
+    SimpleDateFormat(context.getString(R.string.date_pattern_month_day_time), Locale.CHINA)
+        .format(Date(millis))

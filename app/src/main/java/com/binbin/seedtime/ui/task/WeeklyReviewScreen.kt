@@ -40,6 +40,7 @@ import com.binbin.seedtime.domain.review.WeeklyReviewRules
 import com.binbin.seedtime.domain.review.WeeklyReviewSummary
 import com.binbin.seedtime.ui.components.PageHeader
 import com.binbin.seedtime.ui.components.SectionCard
+import com.binbin.seedtime.ui.components.formatMonthDay
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.TextPrimary
@@ -117,7 +118,7 @@ fun WeeklyReviewScreen(onBack: () -> Unit) {
 
         val data = summary
         if (data != null) {
-            SectionCard(title = weekLabel(weekStart)) {
+            SectionCard(title = weekLabel(context, weekStart)) {
                 Text(
                     text = stringResource(R.string.review_completed, data.completedTitles.size),
                     style = MaterialTheme.typography.titleSmall,
@@ -172,7 +173,7 @@ fun WeeklyReviewScreen(onBack: () -> Unit) {
                     Text(
                         text = stringResource(
                             R.string.review_best_day,
-                            dayLabel(best),
+                            formatMonthDay(context, best),
                             (data.bestDayMillis / 60_000L).toInt()
                         ),
                         style = MaterialTheme.typography.bodyMedium,
@@ -223,7 +224,7 @@ fun WeeklyReviewScreen(onBack: () -> Unit) {
                             .padding(vertical = 8.dp)
                     ) {
                         Text(
-                            text = weekLabel(row.weekStart),
+                            text = weekLabel(context, row.weekStart),
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (row.weekStart == weekStart) Accent else TextPrimary
                         )
@@ -247,14 +248,10 @@ private fun AnswerField(label: String, value: String, onChange: (String) -> Unit
     )
 }
 
-private fun weekLabel(weekStart: Long): String {
+private fun weekLabel(context: android.content.Context, weekStart: Long): String {
     val end = WeeklyReviewRules.addDays(weekStart, 6)
-    val fmt = SimpleDateFormat("M月d日", Locale.CHINA)
-    return fmt.format(Date(weekStart)) + " ~ " + fmt.format(Date(end))
+    return formatMonthDay(context, weekStart) + " ~ " + formatMonthDay(context, end)
 }
-
-private fun dayLabel(millis: Long): String =
-    SimpleDateFormat("M月d日", Locale.CHINA).format(Date(millis))
 
 private fun fileName(weekStart: Long): String =
     "seedtime-review-" + SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date(weekStart)) + ".md"

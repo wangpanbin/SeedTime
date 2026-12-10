@@ -106,7 +106,7 @@ ReminderWorker（30 分钟周期）        StatsAggregator → 账本页 / 成�
 $env:JAVA_HOME='D:\develop\Java\jdk-25'; .\gradlew.bat testDebugUnitTest --no-daemon --console=plain
 ```
 
-当前 190 个 JVM 用例，覆盖：
+当前 193 个 JVM 用例，覆盖：
 
 | 目标 | 文件 |
 |---|---|

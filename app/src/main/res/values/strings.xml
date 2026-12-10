@@ -60,6 +60,8 @@
     <!-- 同一年内只显示月日，跨年才带上年份，避免顶部那条太宽 -->
     <string name="stats_date_month_day">%1$d月%2$d日</string>
     <string name="stats_date_year_month_day">%1$d年%2$d月%3$d日</string>
+    <string name="date_pattern_month_day">M月d日</string>
+    <string name="date_pattern_month_day_time">M月d日 HH:mm</string>
     <!-- 时长文案：分钟级精度，不用复数形式（中文不区分单复数） -->
     <string name="stats_duration_hours_minutes">%1$d 小时 %2$d 分</string>
     <string name="stats_duration_minutes">%1$d 分钟</string>

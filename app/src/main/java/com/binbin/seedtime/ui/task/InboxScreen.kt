@@ -37,6 +37,7 @@ import com.binbin.seedtime.data.db.InboxItemEntity
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.ui.components.PageHeader
 import com.binbin.seedtime.ui.components.SectionCard
+import com.binbin.seedtime.ui.components.formatMonthDay
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentInk
 import com.binbin.seedtime.ui.theme.Bg
@@ -44,9 +45,6 @@ import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * 收集箱：未分类的速记。转任务时顺手指定项目与科目，转换是原子的
@@ -125,8 +123,7 @@ fun InboxScreen(onBack: () -> Unit) {
                                 color = TextPrimary
                             )
                             Text(
-                                text = SimpleDateFormat("M月d日", Locale.CHINA)
-                                    .format(Date(item.createdAt)),
+                                text = formatMonthDay(context, item.createdAt),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextTertiary
                             )

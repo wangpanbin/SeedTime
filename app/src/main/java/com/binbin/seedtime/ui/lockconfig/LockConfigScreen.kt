@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.binbin.seedtime.R
 import com.binbin.seedtime.data.repo.LockTier
 import com.binbin.seedtime.di.ServiceLocator
+import com.binbin.seedtime.domain.lock.LockPrerequisites
 import com.binbin.seedtime.service.LockAdminReceiver
 import com.binbin.seedtime.service.lock.ScheduledLockScheduler
 import com.binbin.seedtime.ui.theme.DangerRed
@@ -214,21 +215,26 @@ fun LockConfigScreen(onBack: () -> Unit) {
 
             ConfigCard {
                 SectionTitle(text = stringResource(R.string.settings_escape_limit))
-                // 两页共用同一量程：下限是 1，两处看到的数字不会打架
+                // 两页共用量程：直接取 domain 的 ESCAPE_LIMIT_RANGE，
+                // 以后调范围时设置页与这一页会一起变（不再各写死一份）
+                val quotaRange = LockPrerequisites.ESCAPE_LIMIT_RANGE
+                val firstRowEnd = minOf(quotaRange.first + 4, quotaRange.last)
                 LimitRow(
-                    values = 1..5,
+                    values = quotaRange.first..firstRowEnd,
                     selected = escapeLimit,
                     onSelect = { value ->
                         scope.launch { settings.setEscapeLimitPerDay(value) }
                     }
                 )
-                LimitRow(
-                    values = 6..10,
-                    selected = escapeLimit,
-                    onSelect = { value ->
-                        scope.launch { settings.setEscapeLimitPerDay(value) }
-                    }
-                )
+                if (firstRowEnd < quotaRange.last) {
+                    LimitRow(
+                        values = (firstRowEnd + 1)..quotaRange.last,
+                        selected = escapeLimit,
+                        onSelect = { value ->
+                            scope.launch { settings.setEscapeLimitPerDay(value) }
+                        }
+                    )
+                }
             }
 
             // 定时锁机：每日窗口，支持跨零点（23:00 → 次日 07:00）

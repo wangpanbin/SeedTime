@@ -8,9 +8,8 @@ import com.binbin.seedtime.data.db.TaskEntity
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.domain.stats.StatsAggregator
 import com.binbin.seedtime.domain.task.RepeatExpander
+import com.binbin.seedtime.ui.components.formatMonthDay
 import com.binbin.seedtime.service.FocusTimerService
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -50,7 +49,7 @@ object TaskUi {
             0L -> context.getString(R.string.task_due_today)
             1L -> context.getString(R.string.task_due_tomorrow)
             -1L -> context.getString(R.string.task_due_yesterday)
-            else -> SimpleDateFormat("M月d日", Locale.CHINA).format(Date(due))
+            else -> formatMonthDay(context, due)
         }
     }
 

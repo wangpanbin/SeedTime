@@ -54,9 +54,11 @@ import com.binbin.seedtime.ui.components.NumberStepper
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.StatTile
 import com.binbin.seedtime.ui.components.ThinDivider
+import com.binbin.seedtime.ui.components.formatMonthDayTime
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentInk
 import com.binbin.seedtime.ui.theme.Bg
+import com.binbin.seedtime.ui.theme.ChartColors
 import com.binbin.seedtime.ui.theme.DangerRed
 import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
@@ -338,8 +340,8 @@ fun StatsScreen() {
 @Composable
 private fun HourDistribution(slices: List<HourSlice>) {
     val max = slices.maxOfOrNull { it.millis }?.coerceAtLeast(1L) ?: 1L
-    // Accent 是 @Composable 只读属性，不能在 Canvas 的绘制 lambda 里读，先在这里取出来
-    val barColor = Accent
+    // 图表色板与主题色相无关：换主题时同一张图的颜色不变（spec：与主题无关的固定配色）
+    val barColor = ChartColors.first()
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -419,7 +421,7 @@ private fun RecordRow(
     val context = LocalContext.current
     val backfilled = record.source == SessionEntity.SOURCE_BACKFILL
     val duration = durationText(context, record.actualMillis)
-    val date = SimpleDateFormat("M月d日 HH:mm", Locale.CHINA).format(Date(record.startedAt))
+    val date = formatMonthDayTime(context, record.startedAt)
     val detail = buildString {
         append(date)
         append(" · ")

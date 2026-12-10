@@ -8,6 +8,8 @@
 - **构建**：Gradle 9.6.0 + AGP 9.5.0（Gradle KTS）；compileSdk 37、targetSdk 36、minSdk 24、Java 11 字节码
 - **结构**：单模块 `:app`，包名 `com.binbin.seedtime`
 - **架构**：分层 —— `domain/`（纯 Kotlin，不依赖 Android 框架）→ `data/`（Room + Repository）→ `ui/`（Compose）；`service/` 承载前台服务、无障碍服务、广播接收器、WorkManager
+- **数据库**：schema **v2**（v1→2 为显式迁移，见 `data/db/MigrationPlan.kt`）；新增项目、任务、子任务、收集箱、每周回顾五张表
+- **底部导航**：5 个页签（首页 / 账本 / 任务 / 成就 / 设置）；收集箱、项目、每周回顾是任务页下的二级页
 - **核心约束**：**唯一的联网行为是检查更新**（一次 GET GitHub Releases API，不携带任何用户数据、不做统计上报，且默认不自动检查）；专注记录用 SHA-256 哈希链防篡改；退出 PIN 用 PBKDF2-HMAC-SHA256 加盐哈希
 - **依赖管理**：版本统一在 `gradle/libs.versions.toml` 声明；仓库已配阿里云镜像（国内本地默认走），`FAIL_ON_PROJECT_REPOS` 生效。**CI 用 `SEEDTIME_NO_MIRROR=1` 关掉镜像直连官方源**——境外 runner 上阿里云镜像会让 Gradle 插件解析直接失败（KSP marker 在官方源都存在，却报 `not found in any of the following sources`）
 - **仓库状态**：已 `git init`，远端 GitHub（wangpanbin/SeedTime），默认分支 `main`；CI 在 `.github/workflows/`（PR 门禁 + tag 发版），发版手册见 `docs/release.md`
@@ -60,14 +62,17 @@ app/src/main/java/com/binbin/seedtime/
 │   ├── export/    # 数据导出（含 AES/GCM 可选加密）与导入
 │   └── repo/      # 各领域 Repository
 ├── domain/        # 纯 Kotlin 业务规则，JVM 可测，禁止 import android.*
-│   ├── timer/     # 计时状态机、时钟守卫
-│   ├── stats/     # 时间账本聚合、占比环配色下标（SliceColors）
-│   ├── lock/      # 白名单判定、约束等级
+│   ├── timer/     # 计时状态机（IDLE / FOCUSING / PAUSED / BREAKING）、时钟守卫
+│   ├── stats/     # 时间账本聚合、24 小时时段分布、占比环配色下标（SliceColors）
+│   ├── task/      # 任务状态流转、子任务向上传播、收集箱转任务、重复任务展开
+│   ├── review/    # 每周回顾汇总与 Markdown 报告渲染
+│   ├── goal/      # 日 / 周 / 月时长目标的达标与差额
+│   ├── lock/      # 白名单判定、锁机前置条件（PIN + 配额）、定时锁机窗口
 │   ├── achieve/   # 成就规则
-│   ├── remind/    # 提醒规则
+│   ├── remind/    # 提醒规则（含每周回顾提醒）
 │   ├── dday/      # D-Day 类型（存储 key + 旧中文兼容）
 │   └── quote/     # 励志语
-├── service/       # 前台计时服务、无障碍拦截服务、开机/时间变更广播、提醒 Worker、成就同步、更新检查 Worker
+├── service/       # 前台计时服务（含暂停）、无障碍拦截、开机/时间变更广播、提醒 Worker、成就同步、定时锁机 Worker、更新检查 Worker
 ├── ui/            # Compose 页面（按功能分目录）、主题、导航
 ├── di/            # 手写依赖容器 ServiceLocator（刻意不引 Hilt/Koin）
 ├── audio/         # 白噪音播放
@@ -80,6 +85,7 @@ app/src/main/java/com/binbin/seedtime/
 - `docs/` —— 架构说明、锁机能力边界、权限与 ROM 引导、导出格式、**真机手动验收脚本**
 - `docs/agents/` —— 工程技能配置：issue tracker、triage 标签表、domain 文档消费规则
 - `docs/adr/` —— 架构决策记录（ADR），由 `/domain-modeling` 增量创建
+- `docs/spec/` —— 迭代规格文档（`seedtime-v2.md`）；根目录 `GLOSSARY.md` 是统一语言表
 - `.github/workflows/` —— CI 门禁（`ci.yml`）与发版（`release.yml`）；改 workflow 后先在临时分支 `workflow_dispatch` 试跑，别直接打 tag
 - `tools/` —— 本机辅助脚本：数据库查询、界面截图、素材生成、`gen_release_keystore.py`（生成 release keystore 并写 `local.properties`）
 
@@ -103,7 +109,7 @@ app/src/main/java/com/binbin/seedtime/
 
 ## 测试
 
-- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，119 个用例 / 14 个测试类，均在 `app/src/test/`；其中 `ui/theme/ThemePaletteTest` 是纯 JVM 的 WCAG 对比度护栏（含图表色板的 3:1 图形口径与色相间距），`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值的向后兼容护栏，`domain/update/VersionRulesTest`、`domain/update/ReleasePayloadTest` 是版本比较与 GitHub JSON 解析的护栏，都不依赖 Android 运行时）
+- 单元测试：`.\gradlew.bat testDebugUnitTest`（JUnit4，**193 个用例 / 23 个测试类**，均在 `app/src/test/`；其中 `ui/theme/ThemePaletteTest` 是纯 JVM 的 WCAG 对比度护栏（含图表色板的 3:1 图形口径与色相间距），`domain/stats/SliceColorsTest` 是配色下标的确定性/不撞色护栏，`domain/stats/HourlyDistributionTest` 是 24 小时时段分布的拆分/夏令时护栏，`domain/task/*` 是任务体系、项目可见性与重复任务展开护栏，`domain/review/WeeklyReviewRulesTest` 是回顾汇总与报告数字护栏，`domain/goal/GoalRulesTest` 是目标达标与差额护栏，`domain/lock/LockPrerequisitesTest` / `ScheduledLockWindowTest` 是锁机前置条件与跨零点窗口护栏，`data/db/MigrationPlanTest` 是「漏写迁移」的唯一护栏，`data/db/BackfillChainTest` 是补录的插入序语义护栏，`domain/dday/DdayKindTest` 是 D-Day 存储值向后兼容护栏，`domain/update/*` 是版本比较与 GitHub JSON 解析护栏，都不依赖 Android 运行时）
 - 仪器测试：`.\gradlew.bat connectedDebugAndroidTest`（`app/src/androidTest/` 目前只有默认模板用例，没有 Compose UI 测试）
 - Lint：`.\gradlew.bat lintDebug`（当前 0 error；警告 50 条 + 2 hints，均非阻塞项：主要是资源未使用、依赖可升级（GradleDependency）与 `UseKtx` / `InlinedApi` / `OldTargetApi` 这类；v2 新增的 `MissingPermission`（定时锁机通知）与 `LocalContextGetResourceValueCall`（事件回调里取字符串）已用带注释的 `@SuppressLint` 逐点说明，没有全局关规则。`StaticFieldLeak` 内存泄漏已修复，见「代码风格」）
 - **`domain/` 层必须保持零 Android 依赖**（当前已成立），这样计时、聚合、判定逻辑都能用 JVM 单测覆盖；新增业务规则先补 JVM 单测
