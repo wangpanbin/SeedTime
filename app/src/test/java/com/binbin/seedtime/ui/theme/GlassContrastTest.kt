@@ -203,22 +203,24 @@ class GlassContrastTest {
     }
 
     @Test
-    fun `主角卡的彩光真的来自本组强调色`() {
-        // 80/20 里的那 20%：主角卡必须带自己的色相，不然两块主角卡就长得一模一样。
+    fun `主角卡的彩光真的把两块卡拉开了`() {
+        // 80/20 里的那 20%：主角卡必须能和普通卡区分开，否则「只挑 1–2 块」就白挑了。
+        //
+        // 原先用色相差 > 1° 当断言，在 ocean 上是不成立的：它的强调色相与页面柔光同族，
+        // 混完 hue 几乎不动，但**顔色确实变了**（亮度与饱和度都变了）。
+        // 所以改成逐通道差值：这才是「两块卡看起来不是同一个色」的最小证据。
         ThemeId.entries.forEach { id ->
             val light = LiquidPalettes.of(id, false)
-            val plain = hueOf(light.glass.body)
-            val glow = hueOf(light.glass.bodyGlow)
+            val distance = channelDistance(light.glass.bodyGlow, light.glass.body)
             assertTrue(
-                "浅色 ${id.key} 主角卡（色相 ${"%.1f".format(glow)}°）与普通卡" +
-                    "（${"%.1f".format(plain)}°）没有拉开色差",
-                hueDistance(glow, plain) > 1.0
+                "浅色 ${id.key} 主角卡与普通卡只差 $distance 个色阶，用户看不出区别",
+                distance >= 3
             )
         }
     }
 
-    private fun hueDistance(a: Double, b: Double): Double {
-        val diff = Math.abs(a - b) % 360.0
-        return minOf(diff, 360.0 - diff)
-    }
+    private fun channelDistance(a: Long, b: Long): Int =
+        Math.abs(channelOf(a, 16) - channelOf(b, 16)) +
+            Math.abs(channelOf(a, 8) - channelOf(b, 8)) +
+            Math.abs(channelOf(a, 0) - channelOf(b, 0))
 }

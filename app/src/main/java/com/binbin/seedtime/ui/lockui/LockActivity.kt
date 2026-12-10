@@ -32,20 +32,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toDrawable
 import java.lang.ref.WeakReference
 import java.util.Locale
 import com.binbin.seedtime.R
-import com.binbin.seedtime.data.repo.ThemePrefs
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.domain.quote.Quotes
 import com.binbin.seedtime.domain.timer.TimerState
 import com.binbin.seedtime.service.FocusTimerService
 import com.binbin.seedtime.service.LockAccessibilityService
 import com.binbin.seedtime.service.LockAdminReceiver
+import com.binbin.seedtime.ui.theme.applyWindowTint
 import com.binbin.seedtime.ui.lock.EscapeDialog
 import com.binbin.seedtime.ui.components.glass.lightBackdrop
-import com.binbin.seedtime.ui.theme.SeedPalettes
 import com.binbin.seedtime.ui.theme.SeedTimeThemeFromSettings
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.TextPrimary
@@ -88,7 +86,7 @@ class LockActivity : ComponentActivity() {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
-        applyWindowBackground()
+        applyWindowTint(forceDark = true)
 
         setContent {
             // 锁机页固定深色（只跟随强调色）：浅色锁机会失去「阻断感」，
@@ -97,13 +95,6 @@ class LockActivity : ComponentActivity() {
                 LockScreen(onFinished = { finish() })
             }
         }
-    }
-
-    /** 与 MainActivity 同理，但强制取该主题的深色底 */
-    private fun applyWindowBackground() {
-        val pref = ThemePrefs.read(this)
-        val palette = SeedPalettes.darkOf(pref.themeId)
-        window.setBackgroundDrawable(palette.bg.toInt().toDrawable())
     }
 
     override fun onDestroy() {

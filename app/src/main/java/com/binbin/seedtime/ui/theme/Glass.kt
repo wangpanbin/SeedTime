@@ -163,6 +163,16 @@ fun hueOf(argb: Long): Double {
 // ---------------------------------------------------------------------------
 
 /**
+ * 数学同心圆角：`R_inner = max(0, R_outer - padding)`。
+ *
+ * 提示词点名的一条硬规则，所以放在纯 Kotlin 层（与色表同层）且可被 JVM 单测直接断言。
+ * 内外圆角不相等时，两条弧线不同心，眼睛会在卡片四个角上看到一条多余的弧。
+ */
+fun concentricInnerRadius(outerDp: Float, paddingDp: Float): Float =
+    (outerDp - paddingDp).coerceAtLeast(0f)
+
+
+/**
  * 一团柔光。坐标与半径都是相对值（`cx` / `cy` / `radius` 相对屏幕短边），
  * 于是同一份数据在任意尺寸的屏幕上按比例还原，单测也能拿同一份数据算「最坏点」。
  */
@@ -178,19 +188,25 @@ data class LightBlob(
 data class LightField(val base: Long, val blobs: List<LightBlob>) {
 
     /**
-     * 光场上真实可能出现的像素色（粗采样）。
+     * 光场上真实可能出现的像素色（粗采样 + 关键点）。
      *
      * 为什么是采样而不是「把四团全叠起来」：四个圆心分散在四极，任何一点都不可能同时拿到
      * 四团的最大 alpha。旧写法把「全部叠加」当最坏情形，凭空造出一个比现实暗得多的底，
      * 结果逼着语义色（警告黄）压到发黑才算达标——那不是护栏，是用一个不存在的像素罚人。
      *
-     * 采样按真实径向衰减算（线性衰减到半径外为 0，与 `Brush.radialGradient` 的默认插值同向），
-     * 网格 16×16。结果缓存在实例上：8 套外观一次算完，测试直接复用。
+     * 为什么网格之外还要把**柔光中心**单列：径向衰减的极值就发生在圆心（falloff = 1），
+     * 而 16×16 网格的格心不一定落到圆心上。只在网格上采样会系统性漏掉最暗/最亮的那一个像素，
+     * 于是断言的“最坏点”比现实乐观一点。`GlassGeometryTest` 里有一条用例专门盯这个误差。
+     *
+     * 采样按真实径向衰减算（线性衰减到半径外为 0，与 `Brush.radialGradient` 的默认插值同向）。
+     * 结果缓存在实例上：8 套外观一次算完，测试直接复用。
      */
     val backdropCandidates: List<Long> by lazy {
         val grid = 16
-        val out = ArrayList<Long>(grid * grid + 1)
+        val out = ArrayList<Long>(grid * grid + blobs.size + 1)
         out += base
+        // 关键点：每团自己的圆心（falloff 最大处）
+        blobs.forEach { out += composite(base, it.color) }
         for (iy in 0 until grid) {
             for (ix in 0 until grid) {
                 val x = (ix + 0.5f) / grid
@@ -258,9 +274,11 @@ data class LiquidLook(
  */
 object LiquidPalettes {
 
-    // 浅色卡片本体接近中性白：它承载正文，不承载色相。色相由「透进来的柔光」提供。
-    private const val CARD_LIGHT = 0xFFFBFCFDL
-    private const val CARD_LIGHT_HIGH = 0xFFF5F7F8L
+    // 浅色卡片本体比纯白低一档（#FBFCFD → #F2F6F8）：
+    // 真机验收时发现「顶左亮棱」在白卡上是白描白——立体感全丢。
+    // 白卡与白棱只能留一个，所以把卡体压下去，让白棱有地方显出来。
+    private const val CARD_LIGHT = 0xFFF2F6F8L
+    private const val CARD_LIGHT_HIGH = 0xFFEBF1F4L
 
     // 深色是云母（mica）而不是纯黑：纯黑纸上放玻璃会丢掉所有层次（提示词的硬要求）。
     private const val CARD_DARK = 0xFF16191DL
@@ -270,8 +288,13 @@ object LiquidPalettes {
     private const val TINT_LIGHT = 0.07f
     private const val TINT_DARK = 0.10f
 
-    /** 主角卡额外带的那一点点彩光 */
-    private const val GLOW_ALPHA = 0.07f
+    /**
+     * 主角卡额外带的那一点点彩光。
+     *
+     * 取 0.098 而不是 0.100：`withAlpha` 把 0.10×255=25.5 四舍五入成 26，
+     * 反算回来就是 0.1019，直接顶破 `TINT_ALPHA_MAX`。量化误差也算误差。
+     */
+    private const val GLOW_ALPHA = 0.098f
 
     /** 柔光位置：左上 / 右上 / 左下 / 右下，半径略错开，避免看起来像公式化对称 */
     private val ANCHORS = listOf(
@@ -363,7 +386,9 @@ object LiquidPalettes {
             bodyGlow = bodyGlow,
             rimStrong = withAlpha(0xFFFFFFFFL, if (dark) 0.28f else 0.55f),
             rimWeak = withAlpha(decorOfAccent, if (dark) 0.20f else 0.16f),
-            caustic = withAlpha(causticOfAccent, if (dark) 0.22f else 0.16f),
+            // 焦散影 alpha 无上限（它不承载文字），但太淡等于没有：
+            // 真机上 0.16 在浅色柔光场上几乎看不见，拉到 0.34 才读得出「这影子带颜色」。
+            caustic = withAlpha(causticOfAccent, if (dark) 0.30f else 0.34f),
             tintAlpha = tintAlpha,
             glowTint = glowTint
         )

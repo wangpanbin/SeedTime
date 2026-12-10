@@ -9,16 +9,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.drawable.toDrawable
 import androidx.lifecycle.lifecycleScope
-import com.binbin.seedtime.data.repo.ThemePrefs
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.service.achievement.AchievementSync
 import com.binbin.seedtime.service.reminder.ReminderScheduler
 import com.binbin.seedtime.ui.nav.SeedTimeNavHost
-import com.binbin.seedtime.ui.theme.SeedPalettes
+import com.binbin.seedtime.ui.theme.applyWindowTint
 import com.binbin.seedtime.ui.theme.SeedTimeThemeFromSettings
-import com.binbin.seedtime.ui.theme.isDark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,7 +36,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        applyWindowBackground()
+        applyWindowTint()
 
         setContent {
             SeedTimeThemeFromSettings {
@@ -49,19 +46,6 @@ class MainActivity : ComponentActivity() {
 
         bootstrap()
         requestNotificationPermissionIfNeeded()
-    }
-
-    /**
-     * 首帧之前把窗口底色设成当前主题的底色。
-     *
-     * 窗口背景在 Compose 之外（`enableEdgeToEdge` 之后系统栏仍是透明层），
-     * 不设的话冷启动会先看到 `Theme.Material.Light` 的白底再被页面盖住。
-     * 同步读启动缓存（[ThemePrefs]），所以这里不需要等 DataStore。
-     */
-    private fun applyWindowBackground() {
-        val pref = ThemePrefs.read(this)
-        val palette = SeedPalettes.of(pref.themeId, pref.mode.isDark(this))
-        window.setBackgroundDrawable(palette.bg.toInt().toDrawable())
     }
 
     private fun bootstrap() {

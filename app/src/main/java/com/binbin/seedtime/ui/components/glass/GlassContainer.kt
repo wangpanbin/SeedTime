@@ -21,12 +21,13 @@ import com.binbin.seedtime.ui.theme.GlassBodyGlow
 import com.binbin.seedtime.ui.theme.GlassRimStrong
 import com.binbin.seedtime.ui.theme.GlassRimWeak
 import com.binbin.seedtime.ui.theme.GlassCaustic
+import com.binbin.seedtime.ui.theme.concentricInnerRadius
 
 /**
  * 玻璃体系的几何常量。
  *
- * **数学同心圆角**：`R_inner = max(0, R_outer - padding)`。
- * 内层圆角必须等于外层圆角减内边距，否则内外两条弧线不再同心，眼睛会看到「角上多出一块」。
+ * **数学同心圆角**：`R_inner = max(0, R_outer - padding)`，算式本身在
+ * `ui/theme/Glass.kt` 的 [concentricInnerRadius]（纯 Kotlin，可 JVM 测）。
  * 26 - 10 = 16：外卡 26dp、内边距 10dp、内部模块 16dp。
  */
 object GlassDefaults {
@@ -35,7 +36,7 @@ object GlassDefaults {
 
     /** 交给内部模块用的圆角，保证与外层同心 */
     val InnerRadius: Dp
-        @Composable get() = (OuterRadius - InnerPadding).coerceAtLeast(0.dp)
+        @Composable get() = concentricInnerRadius(OuterRadius.value, InnerPadding.value).dp
 }
 
 /**

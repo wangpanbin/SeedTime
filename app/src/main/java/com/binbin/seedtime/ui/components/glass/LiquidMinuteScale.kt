@@ -127,9 +127,26 @@ fun LiquidMinuteScale(
                     center = Offset(x - baseRadius * 0.3f * stretch, centerY - baseRadius * 0.42f * squash)
                 )
             }
+        }
 
-            // 点击热区：整格可点，48dp 以上
-            Row(modifier = Modifier.fillMaxSize()) {
+        // 整格点击层：盖住「刻度条 + 数字」两行。
+        // 真机验收发现原来的热区只有 52dp 的刻度条——用户的直觉是点数字，而数字不可点。
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                options.forEach { option ->
+                    Text(
+                        text = option.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (option == selected) Accent else labelIdle,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(top = 2.dp)
+                    )
+                }
+            }
+            // 画在标签之上；高度 = 标签行高。与上面那 52dp 合起来整格可点。
+            Row(modifier = Modifier.matchParentSize()) {
                 options.forEach { option ->
                     Box(
                         modifier = Modifier
@@ -138,20 +155,6 @@ fun LiquidMinuteScale(
                             .clickable(enabled = enabled) { onSelect(option) }
                     )
                 }
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            options.forEach { option ->
-                Text(
-                    text = option.toString(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (option == selected) Accent else labelIdle,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(top = 2.dp)
-                )
             }
         }
     }

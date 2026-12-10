@@ -138,8 +138,9 @@ internal data class RawStops(
 ) {
     companion object {
 
-        // ---- 语义色：不随色组变，只分明暗两套；红永远是红 ----
-        private const val DANGER_DARK = 0xFFE5645CL
+        // 语义色：不随色组变，只分明暗两套；红永远是红。
+        // 深色值的红提亮一格：柔光圆心补进采样后，最暗的绿底（#162B23）上只有 4.49:1。
+        private const val DANGER_DARK = 0xFFEA6B63L
         private const val DANGER_LIGHT = 0xFFA22220L
         private const val WARN_DARK = 0xFFE0A93BL
         private const val WARN_LIGHT = 0xFF7A5208L
@@ -151,11 +152,13 @@ internal data class RawStops(
         private const val LIGHT_TEXT_SECONDARY = 0xFF535C57L
 
         /**
-         * 浅色弱化文本从 #7C857F 压暗一格到 #6F7973：
+         * 浅色弱化文本从 #7C857F 压暗：
          * 玻璃体系下页面底不再是近白，而是四个仍带彩相的基色（如樱粉 #EFE3E9），
-         * 原来的值在紫罗兰底上只算出 3.00:1，刚好卡在阈值上。压暗后全组 ≥ 3.5:1。
+         * 原来的值在紫罗兰底上只算出 3.00:1，刚好卡在阈值上。
+         * 后来又压了一格到 #6A746E：采样补上柔光圆心后，最坏点亮了 0.5%，
+         * 原来的值降到 2.98。这类「就差 0.02」的地方就是护栏存在的意义。
          */
-        private const val LIGHT_TEXT_TERTIARY = 0xFF6F7973L
+        private const val LIGHT_TEXT_TERTIARY = 0xFF6A746EL
         private const val LIGHT_ACCENT_INK = 0xFFFFFFFFL
 
         /**
@@ -171,7 +174,7 @@ internal data class RawStops(
         )
 
         private val LIGHT_ACCENT = mapOf(
-            ThemeId.GROWTH to Triple(0xFF12855AL, 0xFF0D6B48L, 0xFF17A06EL),
+            ThemeId.GROWTH to Triple(0xFF12855AL, 0xFF0D6B48L, 0xFF159764L),
             ThemeId.OCEAN to Triple(0xFF1F6FAFL, 0xFF17547FL, 0xFF2B8EDCL),
             ThemeId.BLOSSOM to Triple(0xFFB8436BL, 0xFF93304FL, 0xFFD66389L),
             ThemeId.VIOLET to Triple(0xFF6E4FC0L, 0xFF573CA0L, 0xFF8B6FD8L)
