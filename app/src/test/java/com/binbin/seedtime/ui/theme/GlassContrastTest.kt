@@ -223,4 +223,59 @@ class GlassContrastTest {
         Math.abs(channelOf(a, 16) - channelOf(b, 16)) +
             Math.abs(channelOf(a, 8) - channelOf(b, 8)) +
             Math.abs(channelOf(a, 0) - channelOf(b, 0))
+
+    // -----------------------------------------------------------------------
+    // 锁屏专注页（ADR-0004）：近黑底上的可读性
+    // -----------------------------------------------------------------------
+
+    @Test
+    fun `锁屏页的近黑底不是纯黑，且比正常页面底更暗`() {
+        assertTrue("锁屏底不得是纯黑（否则玻璃棱与焦散影全消失）", LockScreenField.BASE != 0xFF000000L)
+        LockScreenField.all().forEach { field ->
+            assertTrue("锁屏光场基色必须是 LockScreenField.BASE", field.base == LockScreenField.BASE)
+            field.blobs.forEachIndexed { index, blob ->
+                val a = alphaOf(blob.color)
+                assertTrue(
+                    "锁屏柔光[$index] alpha=$a 超过上限 ${LockScreenField.BLOB_ALPHA}",
+                    a <= LockScreenField.BLOB_ALPHA + 1e-6
+                )
+                assertTrue(
+                    "锁屏柔光[$index] 必须是低饱和装饰色",
+                    saturationOf(blob.color) <= GlassLimits.DECOR_SATURATION_MAX + 1e-6
+                )
+            }
+            // 「近黑」必须是可量化的：比任何一套正常深色页面底都暗
+            ThemeId.entries.forEach { id ->
+                val pageBase = LiquidPalettes.of(id, dark = true).field.base
+                assertTrue(
+                    "锁屏底亮度 ${luminanceOf(field.base)} 应低于 ${id.key} 的深色页面底",
+                    luminanceOf(field.base) < luminanceOf(pageBase)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `锁屏页上的文本与环色在任何采样点都读得清`() {
+        // 锁屏页固定深色（LockActivity 强制 forceDark），所以取深色色表。
+        // 与正常页面一样，断言必须覆盖光场的**每一个**采样点，而不只是基色。
+        ThemeId.entries.forEach { id ->
+            val field = LockScreenField.of(id)
+            val raw = RawStops.of(id, dark = true)
+            field.backdropCandidates.forEachIndexed { index, backdrop ->
+                assertContrast("锁屏 ${id.key}[$index] textPrimary", raw.textPrimary, backdrop, 7.0)
+                assertContrast("锁屏 ${id.key}[$index] textSecondary", raw.textSecondary, backdrop, 4.5)
+                assertContrast("锁屏 ${id.key}[$index] textTertiary", raw.textTertiary, backdrop, 3.0)
+                // 进度环是「非文本图形」，WCAG 门槛 3:1
+                assertContrast("锁屏 ${id.key}[$index] accent", raw.accent, backdrop, 3.0)
+                assertContrast("锁屏 ${id.key}[$index] warn", raw.warn, backdrop, 4.5)
+            }
+            // 环的轨道：α 0.18 的 accent 压在同一张底上，不得读成「没有轨道」
+            val trackOnBase = composite(field.base, withAlpha(raw.accent, 0.18f))
+            assertTrue(
+                "锁屏 ${id.key} 的环轨道与底几乎无差，用户看不出轨道存在",
+                contrastOf(trackOnBase, field.base) > 1.05
+            )
+        }
+    }
 }

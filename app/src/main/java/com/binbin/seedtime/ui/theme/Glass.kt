@@ -436,3 +436,41 @@ object LiquidPalettes {
         .minByOrNull { contrastOf(text, it) }
         ?: cardBase
 }
+
+/**
+ * 锁屏专注页的底色（ADR-0004）。
+ *
+ * 为什么不直接用 [LiquidPalettes] 的柔光场：专注页会长时间常亮（「专注时保持屏幕常亮」默认开），
+ * 页面底越亮，耗电与 OLED 烧屏风险越高。所以这里把底色压到近黑，圆团柔光只留 α ≈ 6%，
+ * 既保住「玻璃压在一层带色相的底上」这条外观规则，又不至于在黑底上变成四块彩色斑。
+ *
+ * 与其余色表同层（纯 Kotlin、不碰 Compose）的理由只有一个：
+ * **绘制用的数据必须就是单测断言的那份数据**，否则 [contrastOf] 算出来的数字又变成空话。
+ */
+object LockScreenField {
+
+    /** 近黑（带一点绿相）。刻意不是 `#000000`：纯黑纸会让玻璃棱与焦散影一齐消失。 */
+    const val BASE = 0xFF050806L
+
+    /** 锁屏页柔光的 alpha 上限。这里比正常页面（0.24）低一个数量级，是省电/防烧屏的代价。 */
+    const val BLOB_ALPHA = 0.06f
+
+    private val TABLE: Map<ThemeId, LightField> = buildMap {
+        ThemeId.entries.forEach { id ->
+            // 只借用色组的**色相**（取自深色光场），alpha 一律重写成 0.06
+            val source = LiquidPalettes.of(id, dark = true).field
+            put(
+                id,
+                LightField(
+                    base = BASE,
+                    blobs = source.blobs.map { it.copy(color = withAlpha(it.color, BLOB_ALPHA)) }
+                )
+            )
+        }
+    }
+
+    fun of(themeId: ThemeId): LightField = TABLE.getValue(themeId)
+
+    /** 4 套（锁屏页固定深色，不分明暗），供单测遍历 */
+    fun all(): List<LightField> = ThemeId.entries.map { of(it) }
+}

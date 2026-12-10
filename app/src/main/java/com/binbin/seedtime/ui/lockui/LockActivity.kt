@@ -6,57 +6,44 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import java.lang.ref.WeakReference
-import java.util.Locale
-import com.binbin.seedtime.R
+import androidx.core.graphics.drawable.toDrawable
+import androidx.lifecycle.lifecycleScope
 import com.binbin.seedtime.di.ServiceLocator
-import com.binbin.seedtime.domain.quote.Quotes
+import com.binbin.seedtime.domain.lock.isLockMode
 import com.binbin.seedtime.domain.timer.TimerState
 import com.binbin.seedtime.service.FocusTimerService
-import com.binbin.seedtime.service.LockAccessibilityService
-import com.binbin.seedtime.service.LockAdminReceiver
-import com.binbin.seedtime.ui.theme.applyWindowTint
-import com.binbin.seedtime.ui.lock.EscapeDialog
-import com.binbin.seedtime.ui.components.glass.lightBackdrop
+import com.binbin.seedtime.service.LockRuntime
+import com.binbin.seedtime.ui.theme.LockScreenField
 import com.binbin.seedtime.ui.theme.SeedTimeThemeFromSettings
-import com.binbin.seedtime.ui.theme.Accent
-import com.binbin.seedtime.ui.theme.TextPrimary
-import com.binbin.seedtime.ui.theme.TextSecondary
+import com.binbin.seedtime.ui.theme.applyWindowTint
+import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 
 /**
- * 锁机全屏界面。
+ * 锁屏专注页（一个 Activity，两种模式）。
+ *
+ * 两种模式由**计时状态推导**，不靠 Intent extra——多一个入参就多一种「传错了」的可能：
+ * - 锁机模式：`timer.lockActive || LockRuntime.active || 定时锁机生效`。
+ *   吞返回键、保留约束标注与 PIN 紧急退出，退出只能走紧急退出；
+ * - 展示模式：其余情况。返回键 / 上下滑动 / **解锁**都会收起它，绝不阻断用户用手机。
+ *
+ * 本页只负责「画」与「窗口」。「拉不拉起」「解锁要不要收起」都是
+ * `FocusTimerService` 的职责：熄屏时本页先 `onStop`、`SCREEN_OFF` 才到，在这里注册接收器
+ * 永远慢一拍（真机实测确认过），而服务在整个专注期间都活着。
  *
  * targetSdk 36 的连带要求（已核实）：
- * - 预测性返回默认开启，onBackPressed 不再被调用——返回键必须用 BackHandler 拦截，不能退出锁机。
- * - 无边框显示不可关闭（windowOptOutEdgeToEdgeEnforcement 被弃用禁用），
- *   所以用 systemBarsPadding() 自行处理 inset。
- * - 大屏方向与缩放限制失效，不能假定固定竖屏。
+ * - 预测性返回默认开启，onBackPressed 不再被调用——返回键必须用 BackHandler 拦截；
+ * - 无边框显示不可关闭，所以用 systemBarsPadding() 自行处理 inset。
+ *
+ * 关于「熄屏后仍可见」的实话（见 docs/locking-capability.md）：真正的 AOD 由 OEM 独占渲染，
+ * 第三方画不进去。我们能做的是三件事：① 屏幕常亮时一直显示；② 亮屏时尽力把本页拉到锁屏之上；
+ * ③ 把进度做进通知（Android 16 起可被提升为 Live Update，在锁屏/AOD 上整条展开）。
  */
 class LockActivity : ComponentActivity() {
 
@@ -75,24 +62,39 @@ class LockActivity : ComponentActivity() {
             currentRef?.get()?.finish()
             currentRef = null
         }
+
+        /** 当前是否已有存活实例（服务侧据此避免重复拉起） */
+        fun isShowing(): Boolean = currentRef?.get() != null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         currentRef = WeakReference(this)
-        // 锁机时屏幕常亮
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
         applyWindowTint(forceDark = true)
+        // 窗口底色必须等于页面底（WindowTint 的不变量），而这个页面画的是近黑底而不是
+        // 常规深色页面底，所以要把启动帧那一层再盖成同一个色。
+        window?.setBackgroundDrawable(LockScreenField.BASE.toInt().toDrawable())
+
+        // 常亮开关（默认开，与旧版行为一致）。读设置要等 DataStore，所以走协程后补 flag。
+        lifecycleScope.launch {
+            val keepOn = ServiceLocator.settings(this@LockActivity).currentKeepScreenOnFocus()
+            if (keepOn) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
 
         setContent {
-            // 锁机页固定深色（只跟随强调色）：浅色锁机会失去「阻断感」，
+            // 锁屏页固定深色（只跟随柔光色组）：浅色锁机会失去阻断感，
             // 且锁机常发生在夜里，整屏白底刺眼。见 docs/adr/0001-theme-and-appearance.md。
             SeedTimeThemeFromSettings(forceDark = true) {
-                LockScreen(onFinished = { finish() })
+                LockScreenRoute(onFinished = { finish() })
             }
         }
     }
@@ -104,174 +106,48 @@ class LockActivity : ComponentActivity() {
     }
 }
 
+/**
+ * 锁机模式的唯一定义见 `domain/lock/LockScreenGate.kt`。
+ * 这里只把 UI 侧能拿到的两个来源（计时状态 + 进程级标记）与设置流拼起来——
+ * 页面渲染与返回键判定用的是同一份语义，服务侧也调同一个函数。
+ */
+internal fun isLockScreenMode(state: TimerState, scheduledEngaged: Boolean): Boolean =
+    isLockMode(
+        lockActive = state.lockActive,
+        runtimeLocked = LockRuntime.active,
+        scheduledEngaged = scheduledEngaged
+    )
+
+/** 页面路由：把状态订阅与导航决策从 Activity 里分出来，Activity 只剩窗口与生命周期。 */
 @Composable
-private fun LockScreen(onFinished: () -> Unit) {
+private fun LockScreenRoute(onFinished: () -> Unit) {
     val context = LocalContext.current
     val timer by FocusTimerService.state.collectAsState()
     val settings = remember { ServiceLocator.settings(context) }
     val quoteEnabled by settings.quoteEnabled.collectAsState(initial = true)
     val scheduledEngaged by settings.scheduledLockEngaged.collectAsState(initial = false)
-    val scheduledWindowStart by settings.scheduledLockStart.collectAsState(initial = 23 * 60)
-    val scheduledWindowEnd by settings.scheduledLockEnd.collectAsState(initial = 7 * 60)
-    val quote = remember { Quotes.random() }
+    val scheduledStart by settings.scheduledLockStart.collectAsState(initial = 23 * 60)
+    val scheduledEnd by settings.scheduledLockEnd.collectAsState(initial = 7 * 60)
+    val lockMode = isLockScreenMode(timer, scheduledEngaged)
 
-    // 预测性返回：锁机期间吞掉返回键，不允许退出锁机界面
-    BackHandler { }
+    // 锁机模式：预测性返回必须吞掉，不允许退出锁机界面。
+    // 展示模式：返回键就是「收起」，不给它任何别的含义。
+    BackHandler(enabled = true) {
+        if (!lockMode) onFinished()
+    }
 
-    // 计时结束（自然到点或紧急退出）时自动收起界面。
+    // 计时结束（自然到点或紧急退出）时自动收起。
     // 定时锁机期间没有计时，不能因为「没在跑」就自己关掉。
     LaunchedEffect(timer.running, scheduledEngaged) {
         if (!timer.running && !scheduledEngaged) onFinished()
     }
 
-    // 订阅服务可用状态：用户在系统设置里开关无障碍服务后，界面立刻跟着变
-    val serviceAlive by LockAccessibilityService.availableFlow.collectAsState()
-    val adminActive = remember { LockAdminReceiver.isActive(context) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            // 锁机页也走同一层柔光场（深色形态）。它与无障碍遮罩同源：
-            // 遮罩是原生 TextView，只能取 `SeedPalettes.darkOf()` 的纯色，
-            // 所以这里的底色仍以那个纯色为基准，柔光只是在这之上很淡的一层。
-            .lightBackdrop()
-            .systemBarsPadding()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = formatRemaining(timer.remainingMillis),
-                color = Accent,
-                fontSize = 72.sp,
-                style = MaterialTheme.typography.displayLarge
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = when {
-                    timer.paused -> stringResource(R.string.lock_paused)
-                    timer.subjectName != null -> timer.subjectName ?: stringResource(R.string.lock_title)
-                    scheduledEngaged -> stringResource(R.string.scheduled_lock_title)
-                    else -> stringResource(R.string.lock_title)
-                },
-                color = TextPrimary,
-                fontSize = 18.sp
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = if (timer.running) {
-                    stringResource(R.string.lock_remaining)
-                } else {
-                    stringResource(
-                        R.string.scheduled_lock_window,
-                        formatMinute(scheduledWindowStart),
-                        formatMinute(scheduledWindowEnd)
-                    )
-                },
-                color = TextSecondary,
-                fontSize = 14.sp
-            )
-
-            // 降级提示：检测到系统时间被修改时，本次专注的时长不可信。
-            // 锁机页与专注进行中界面两处都要显示（用户故事 8/9）。
-            if (timer.degraded) {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.lock_degraded),
-                    color = com.binbin.seedtime.ui.theme.WarnAmber,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            if (quoteEnabled) {
-                Spacer(Modifier.height(28.dp))
-                Text(
-                    text = quote,
-                    color = TextSecondary,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            Spacer(Modifier.height(28.dp))
-
-            // 约束等级如实标注（Plan 决策 9）
-            Text(
-                text = stringResource(R.string.lock_constraint_best_effort),
-                color = TextSecondary,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center
-            )
-            if (adminActive) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.lock_constraint_system),
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-            if (!serviceAlive) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.lock_service_unavailable),
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            Spacer(Modifier.height(32.dp))
-            EscapeButton()
-        }
-    }
-}
-
-/** 紧急退出：需 6 位 PIN + 每日配额 */
-@Composable
-private fun EscapeButton() {
-    val context = LocalContext.current
-    val timer by FocusTimerService.state.collectAsState()
-    val settings = remember { ServiceLocator.settings(context) }
-    var remaining by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(Unit) {
-        val limit = settings.currentEscapeLimit()
-        val used = settings.readEscapeUsage(todayKey())
-        remaining = (limit - used).coerceAtLeast(0)
-    }
-
-    TextButton(onClick = { EscapeDialog.show(context) }) {
-        Text(
-            text = stringResource(R.string.lock_escape) + "（" + stringResource(R.string.escape_remaining, remaining) + "）",
-            color = TextSecondary,
-            fontSize = 14.sp
-        )
-    }
-}
-
-private fun formatRemaining(millis: Long): String {
-    val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return String.format(Locale.CHINA, "%02d:%02d", minutes, seconds)
-}
-
-private fun formatMinute(minute: Int): String =
-    String.format(Locale.CHINA, "%02d:%02d", minute / 60, minute % 60)
-
-private fun todayKey(): String {
-    val cal = java.util.Calendar.getInstance()
-    return String.format(
-        Locale.CHINA,
-        "%04d-%02d-%02d",
-        cal.get(java.util.Calendar.YEAR),
-        cal.get(java.util.Calendar.MONTH) + 1,
-        cal.get(java.util.Calendar.DAY_OF_MONTH)
+    FocusLockScreen(
+        timer = timer,
+        lockMode = lockMode,
+        quoteEnabled = quoteEnabled,
+        scheduledEngaged = scheduledEngaged,
+        scheduledWindow = scheduledStart to scheduledEnd,
+        onDismiss = onFinished
     )
 }

@@ -71,6 +71,7 @@ import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
 import com.binbin.seedtime.ui.theme.WarnAmber
+import com.binbin.seedtime.util.formatCountdown
 import kotlinx.coroutines.launch
 
 /**
@@ -91,6 +92,7 @@ fun HomeScreen(
     val timer by FocusTimerService.state.collectAsState()
     val oneTap by settings.oneTapMinutes.collectAsState(initial = listOf(25, 45, 60))
     val lockEnabled by settings.lockEnabled.collectAsState(initial = false)
+    val lockScreenFocus by settings.lockScreenFocus.collectAsState(initial = false)
     val subjects by ServiceLocator.subjects(context).subjects
         .collectAsState(initial = emptyList())
     val ddays by ServiceLocator.ddays(context).ddays.collectAsState(initial = emptyList())
@@ -120,6 +122,9 @@ fun HomeScreen(
     // 锁机进行中：计时状态与运行时状态任一为真都算锁定
     // （无障碍服务与计时服务的就位顺序不确定，不能只看其中一个）
     val lockEngaged = running && (timer.lockActive || LockRuntime.active)
+    // 锁屏专注页的入口：锁机中叫「返回锁机」，仅展示模式下叫「锁屏专注」。
+    // 展示模式下用户可能已经把它收起了（解锁 / 上滑），这里是唯一找回来的路。
+    val canOpenLockScreen = lockEngaged || (running && lockScreenFocus)
     val selectedSubject = subjects.firstOrNull { it.id == selectedSubjectId }
     // 订阅服务可用状态：用户在系统设置里开关无障碍服务后，界面立刻跟着变
     val serviceAlive by LockAccessibilityService.availableFlow.collectAsState()
@@ -156,7 +161,7 @@ fun HomeScreen(
             ) {
                 // 等宽数字（tnum）+ 变化时合焦：倒数跳秒时整行不会左右微晃
                 FocusedNumber(
-                    text = if (running) formatRemaining(timer.remainingMillis) else formatMinutes(selectedMinutes),
+                    text = if (running) formatCountdown(timer.remainingMillis) else formatMinutes(selectedMinutes),
                     style = MaterialTheme.typography.displayLarge,
                     color = Accent
                 )
@@ -274,12 +279,12 @@ fun HomeScreen(
                 ) {
                     Text(stringResource(R.string.home_stop), color = TextSecondary)
                 }
-                if (lockEngaged) {
+                if (canOpenLockScreen) {
                     OutlinedButton(
                         onClick = {
                             context.startActivity(
                                 Intent(context, LockActivity::class.java).apply {
-                                    // 已有锁机界面就复用它，避免叠出第二个全屏覆盖层
+                                    // 已有锁屏专注页就复用它，避免叠出第二个全屏覆盖层
                                     addFlags(
                                         Intent.FLAG_ACTIVITY_NEW_TASK or
                                             Intent.FLAG_ACTIVITY_SINGLE_TOP or
@@ -290,7 +295,13 @@ fun HomeScreen(
                         },
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text(stringResource(R.string.home_back_to_lock), color = TextSecondary)
+                        Text(
+                            text = stringResource(
+                                if (lockEngaged) R.string.home_back_to_lock
+                                else R.string.home_open_lock_screen
+                            ),
+                            color = TextSecondary
+                        )
                     }
                 }
             }
@@ -416,11 +427,6 @@ private fun DdayBanner(
             modifier = Modifier.clickable { onClick() }
         )
     }
-}
-
-private fun formatRemaining(millis: Long): String {
-    val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
-    return String.format(Locale.CHINA, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
 }
 
 private fun formatMinutes(minutes: Int): String = String.format(Locale.CHINA, "%02d:00", minutes)

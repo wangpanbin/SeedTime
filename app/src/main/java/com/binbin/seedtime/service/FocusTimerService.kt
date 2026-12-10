@@ -1,26 +1,39 @@
 package com.binbin.seedtime.service
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.binbin.seedtime.MainActivity
 import com.binbin.seedtime.R
 import com.binbin.seedtime.data.db.SessionEntity
 import com.binbin.seedtime.data.db.ViolationEntity
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.domain.lock.ViolationPolicy
+import com.binbin.seedtime.domain.lock.isLockMode
+import com.binbin.seedtime.domain.remind.ReminderRules
 import com.binbin.seedtime.domain.timer.ClockGuard
 import com.binbin.seedtime.domain.timer.PomodoroConfig
 import com.binbin.seedtime.domain.timer.TimerEngine
 import com.binbin.seedtime.domain.timer.TimerPhase
 import com.binbin.seedtime.domain.timer.TimerState
 import com.binbin.seedtime.ui.lockui.LockActivity
+import com.binbin.seedtime.util.formatCountdown
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +68,9 @@ class FocusTimerService : android.app.Service() {
 
         const val NOTIFICATION_ID = 1001
 
+        /** 完成提醒的通知 id：必须与常驻通知分开，否则会把它顶掉 */
+        const val FOCUS_DONE_NOTIFICATION_ID = 1002
+
         /** 计时状态单例：UI 与服务共享同一份状态 */
         @Volatile
         private var instance: FocusTimerService? = null
@@ -85,14 +101,97 @@ class FocusTimerService : android.app.Service() {
     /** 设置里的锁机开关：番茄第二轮要靠它决定是否重新上锁 */
     private var lockEnabledInSettings: Boolean = false
 
+    /** 展示模式开关：锁机未开启时是否也在锁屏上显示专注页（专注开始时读一次） */
+    @Volatile
+    private var lockScreenDisplayEnabled: Boolean = false
+
+    /**
+     * 一次性初始化：配置与开关注定要先从 DataStore 读回来。
+     *
+     * 为什么是一个 `Deferred` 而不是「onCreate 里启动一个协程慢慢读」：
+     * `onStartCommand` 是同步的，`startFocus()` 又当场就要 `config`（计划时长）与两个开关。
+     * 旧写法里冷启动首个命令会在读盘完成前就跑，拿到的是 `PomodoroConfig()` 的默认值
+     * （25/5/15/4）而不是用户设定值；`lockScreenDisplayEnabled` 同理恒为 false。
+     * 改成「命令先 await 它」后，这两条竞态从根本上不存在。
+     *
+     * LAZY：`onCreate` 里 `start()` 提前启动，没人 await 也不会阻碍服务启动。
+     */
+    private val ready: Deferred<Unit> = scope.async(start = CoroutineStart.LAZY) { loadSettings() }
+
+    /** `onDestroy` 后到达的命令不能在已销毁的服务上跑（`startForeground` 会抛） */
+    @Volatile
+    private var destroyed = false
+
+    /**
+     * 上一次推给系统的通知的关键值（阶段 | 是否暂停 | 剩余秒）。
+     *
+     * tick 循环是 500ms 一次，原来每次都 rebuild 一遍通知；加上进度条之后
+     * 那就是每秒两次跨进程 binder 调用。用「剩余秒数变了才推」节流到最多 1 次/秒。
+     */
+    private var lastNotificationKey: String? = null
+
+    /**
+     * 亮屏 / 熄屏 / 解锁三个广播都在服务里收。
+     *
+     * 为何不能放在 `LockActivity` 里：熄屏时 **Activity 先 `onStop`、`SCREEN_OFF` 才到**，
+     * 接收器那时已反注册，于是“见过锁屏态”永远是 false、解锁不会收起页面（真机实测也确实如此）。
+     * 而服务在整个专注期间都活着，每个事件都收得到。
+     * 顺带把“拉起 / 收起”两件事收到同一处：它们本来就是同一个决策的两面。
+     */
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action
+            if (action == Intent.ACTION_SCREEN_OFF) {
+                sawLockedSinceLaunch = true
+                // 真机验收靠这两行日志确认“服务确实收到了熄屏/解锁”（页面侧收不到，见类注释）
+                android.util.Log.i("SeedTime", "熄屏：已记录锁屏态")
+                return
+            }
+            if (action != Intent.ACTION_SCREEN_ON && action != Intent.ACTION_USER_PRESENT) return
+            if (action == Intent.ACTION_USER_PRESENT) {
+                android.util.Log.i(
+                    "SeedTime",
+                    "解锁事件：见过锁屏=" + sawLockedSinceLaunch + " 页面在显示=" + LockActivity.isShowing()
+                )
+            }
+            scope.launch(Dispatchers.Main.immediate) {
+                ready.await()
+                if (destroyed) return@launch
+                when (action) {
+                    Intent.ACTION_SCREEN_ON -> maybeLaunchLockScreen("screen_on")
+                    else -> dismissLockScreenIfDisplaying("user_present")
+                }
+            }
+        }
+    }
+
+    /**
+     * 自本次专注开始以来是否见过锁屏（熄屏）态。
+     *
+     * 没有它就等于让任何一次解锁广播都能关掉展示页——而展示页可能刚从首页被点开，
+     * 此刻根本不在锁屏上。
+     */
+    @Volatile
+    private var sawLockedSinceLaunch = false
+
+    /** 解锁后收起展示页（锁机模式不收起：那里退出必须走 PIN 与配额） */
+    private suspend fun dismissLockScreenIfDisplaying(reason: String) {
+        if (!sawLockedSinceLaunch) return
+        if (!LockActivity.isShowing()) return
+        val state = _state.value
+        val scheduled = ServiceLocator.settings(this@FocusTimerService).isScheduledLockEngaged()
+        if (isLockMode(state.lockActive, LockRuntime.active, scheduled)) return
+        android.util.Log.i("SeedTime", "解锁收起专注页（$reason）")
+        LockActivity.finishCurrent()
+    }
+
     /** 用于防改时间的漂移检测基准 */
     private var lastWallClock = 0L
     private var lastRealtime = 0L
 
-    override fun onCreate() {
-        super.onCreate()
-        instance = this
-        scope.launch {
+    /** 读设置。只由 [ready] 调一次；失败也不能把服务卡死，所以整段包在 runCatching 里。 */
+    private suspend fun loadSettings() {
+        runCatching {
             val settings = ServiceLocator.settings(this@FocusTimerService)
             config = PomodoroConfig(
                 focusMinutes = settings.focusMinutes.first(),
@@ -102,11 +201,54 @@ class FocusTimerService : android.app.Service() {
             )
             engine = TimerEngine(config)
             lockEnabledInSettings = settings.currentLockEnabled()
+            // 展示模式开关只在专注开始时读一次：一次专注内改设置不该让页面忽然冒出来
+            lockScreenDisplayEnabled = settings.currentLockScreenFocus()
+        }.onFailure {
+            android.util.Log.w("SeedTime", "读取计时设置失败，本次使用默认值: " + it.message)
+            // 半途失败也要给后续命令一个可用的引擎
+            engine = TimerEngine(config)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        // 先把读盘启动起来；具体命令在 onStartCommand 里 await 它
+        ready.start()
+
+        // 亮屏 / 熄屏 / 解锁广播：这三个在 Android 8+ 都只能动态注册，服务活着期间正好是这个窗口。
+        // 注册失败（例如系统回收）不让服务起不来，所以包在 runCatching 里。
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                screenStateReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }.onFailure {
+            android.util.Log.w("SeedTime", "注册亮屏广播失败: " + it.message)
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        // 命令一律等设置读完再执行；派发挂在**主线程队列**上，保证先后顺序与旧版一致
+        // （「开始」紧接「暂停/结束」时不能被乱序执行）。
+        if (intent?.action != null) {
+            scope.launch(Dispatchers.Main.immediate) {
+                ready.await()
+                if (destroyed) return@launch
+                dispatch(intent)
+            }
+        }
+        return android.app.Service.START_STICKY
+    }
+
+    private fun dispatch(intent: Intent) {
+        when (intent.action) {
             ACTION_START -> {
                 val subjectId = intent.getLongExtra(EXTRA_SUBJECT_ID, -1L).takeIf { it >= 0 }
                 val subjectName = intent.getStringExtra(EXTRA_SUBJECT_NAME)
@@ -127,7 +269,6 @@ class FocusTimerService : android.app.Service() {
             ACTION_PAUSE -> pauseTimer()
             ACTION_RESUME -> resumeTimer()
         }
-        return android.app.Service.START_STICKY
     }
 
     /**
@@ -145,6 +286,8 @@ class FocusTimerService : android.app.Service() {
     ) {
         ensureEngine()
         pendingViolations.clear()
+        // 新一轮专注重新计「是否见过锁屏」
+        sawLockedSinceLaunch = false
         val now = SystemClock.elapsedRealtime()
         lastWallClock = System.currentTimeMillis()
         lastRealtime = now
@@ -159,11 +302,21 @@ class FocusTimerService : android.app.Service() {
             "开始专注 planned=" + planned / 1000 + "s lock=" + lock + " subject=" + subjectName
         )
 
-        if (lock) activateLock()
-        startForeground(NOTIFICATION_ID, buildNotification())
+        if (lock) {
+            activateLock()
+        } else {
+            maybeLaunchLockScreen("focus_start")
+        }
+        startForeground(NOTIFICATION_ID, buildNotification(_state.value))
+        lastNotificationKey = notificationKey(_state.value)
         startTicking()
     }
 
+    /**
+     * `engine` 是 `lateinit`，由 [loadSettings] 在 [ready] 完成时赋值（失败分支也会赋一个默认配置的）。
+     * 命令路径已保证先 `ready.await()`，所以这里实际上永远不会走到“未初始化”分支；
+     * 保留它只是为了不依赖 `lateinit` 的全局隐式约定——当它不是热路径时，代价可以忽略。
+     */
     private fun ensureEngine() {
         if (!::engine.isInitialized) {
             engine = TimerEngine(config)
@@ -191,18 +344,8 @@ class FocusTimerService : android.app.Service() {
                 subjectName = _state.value.subjectName
             )
         }
-        launchLockActivity()
-    }
-
-    /**
-     * 拉起锁机全屏界面。
-     * 后台启动 Activity 受 Android 10+ BAL 限制，可能被拒；
-     * 拦截本身不依赖这个界面（靠无障碍覆盖层），所以失败不阻断锁机。
-     */
-    private fun launchLockActivity() {
-        val intent = Intent(this, LockActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        runCatching { startActivity(intent) }
+        // 锁机模式必拉（无论展示开关）：这一次是从前台发起的启动，BAL 不会拦
+        maybeLaunchLockScreen("activate_lock")
     }
 
     private fun startTicking() {
@@ -238,6 +381,7 @@ class FocusTimerService : android.app.Service() {
                         )
                         persistSession(prev)
                         releaseLock()
+                        notifyFocusDone(prev)
                     }
                     // 休息结束：进入下一轮专注，按设置决定是否重新上锁
                     prev.phase == TimerPhase.BREAKING && next.phase == TimerPhase.FOCUSING -> {
@@ -412,48 +556,205 @@ class FocusTimerService : android.app.Service() {
         }
     }
 
-    /** 解除锁机（休息期不锁机） */
+    /** 完成提醒：只在「自然到点」时发（提前结束不算完成，也没有必要吵人一下） */
+    private suspend fun notifyFocusDone(state: TimerState) {
+        val settings = ServiceLocator.settings(this@FocusTimerService)
+        // 静音时段：只静默，不丢通知——用户醒来还能看到「你完成了一次专注」
+        val quiet = quietWindowNow(
+            quietEnabled = settings.quietEnabled.first(),
+            start = settings.quietStartMinute.first(),
+            end = settings.quietEndMinute.first()
+        )
+
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val minutes = (state.elapsedMillis / 60_000L).toInt().coerceAtLeast(1)
+        // 休息时长按本次轮次算（长休 / 短休），与引擎的判定同源
+        val breakMinutes = config.breakMinutesAfterFocus(state.cycleIndex)
+        val builder = NotificationCompat.Builder(this, NotificationChannels.FOCUS_DONE)
+            .setSmallIcon(R.drawable.ic_stat_seed)
+            .setContentTitle(getString(R.string.notification_focus_done_title))
+            .setContentText(
+                getString(R.string.notification_focus_done_text, minutes, breakMinutes)
+            )
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        if (quiet) {
+            // setSilent 同时关掉声音与震动（包括渠道默认的震动）
+            builder.setSilent(true)
+        }
+
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        // 通知权限可能在自启动后被回收；发不出去也不该让计时协程崩掉
+        runCatching { manager.notify(FOCUS_DONE_NOTIFICATION_ID, builder.build()) }
+    }
+
+    /** 是否落在静音时段内：时刻拆解与区间判定都复用既有纯函数，不在这里另写一份 */
+    private fun quietWindowNow(quietEnabled: Boolean, start: Int, end: Int): Boolean {
+        if (!quietEnabled) return false
+        val minuteOfDay = ReminderRules.minuteOfDay(System.currentTimeMillis())
+        return ReminderRules.inQuietWindow(minuteOfDay, start, end)
+    }
+
+    /** 解开锁机（休息期不锁机） */
     fun releaseLock() {
         _state.value = _state.value.copy(lockActive = false)
         LockRuntime.setActive(false)
         LockAccessibilityService.instance?.setLockActive(false)
     }
 
-    private fun buildNotification(): Notification {
+    /**
+     * 是否该把专注页盖到锁屏上：锁机模式必拉，展示模式看开关。
+     *
+     * BAL 阶梯（如实写在 docs/locking-capability.md）：
+     * - 无障碍服务在线时，系统把这个应用当作「已被系统绑定的服务」，后台 startActivity 通常能成功；
+     * - 展示模式且无障碍关闭时，Android 10+ 会拦掉后台启动 Activity——这是平台限制，
+     *   所以只记日志不崩，不能向用户承诺「熄屏后一定看得到」。
+     */
+    private fun maybeLaunchLockScreen(reason: String) {
+        val state = _state.value
+        if (!state.running) return
+        val lockMode = isLockMode(state.lockActive, LockRuntime.active, scheduledEngaged = false)
+        if (!lockMode && !lockScreenDisplayEnabled) return
+        if (LockActivity.isShowing()) return
+        launchLockActivity(reason)
+    }
+
+    /**
+     * 拉起锁屏专注页。
+     * 后台启动 Activity 受 Android 10+ BAL 限制，可能被拒；
+     * 拦截与计时本身都不依赖这个界面，所以失败不阻断锁机。
+     */
+    private fun launchLockActivity(reason: String) {
+        val intent = Intent(this, LockActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        runCatching { startActivity(intent) }.onFailure {
+            android.util.Log.w("SeedTime", "拉起专注页失败($reason): " + it.message)
+        }
+    }
+
+    /**
+     * 常驻通知：Android 16+ 走 ProgressStyle（可被提升为 Live Update，在锁屏 / AOD 上整条展开），
+     * 低版本用 NotificationCompat 的线性进度兜底。
+     *
+     * 通知这条路线能画的东西就是「线性进度 + 文案 + 状态标 chip」，没有 RemoteViews：
+     * 自定义布局会让 Live Update 直接丧失提升资格（而且 Android 12+ 上观感很差）。
+     * 圆形进度环只能活在我们自己的 Activity 里。
+     */
+    private fun buildNotification(state: TimerState): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val paused = _state.value.paused
-        return NotificationCompat.Builder(this, NotificationChannels.TIMER)
-            .setSmallIcon(R.drawable.ic_stat_seed)
-            .setContentTitle(
-                getString(
-                    if (paused) R.string.notification_timer_paused_title
-                    else R.string.notification_timer_title
+        val paused = state.paused
+        val title = getString(
+            if (paused) R.string.notification_timer_paused_title
+            else R.string.notification_timer_title
+        )
+        val remaining = formatCountdown(state.remainingMillis)
+        val text = getString(
+            if (paused) R.string.notification_timer_progress_paused else R.string.notification_timer_progress_text,
+            remaining
+        )
+        val percent = (state.progress * 100f).toInt().coerceIn(0, 100)
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            // ---- Android 16+：进度型通知，请求提升为 Live Update ----
+            //
+            // 提升要求（官方文档）：ongoing、有 contentTitle、不用自定义 RemoteViews、
+            // 不 setColorized、渠道不是 IMPORTANCE_MIN、不是组摘要。当前都满足。
+            //
+            // requestPromotedOngoing 在 API 36.1 才以方法形式出现，但 36.1 的 SDK_INT 仍是 36，
+            // 编译期无法区分 36.0 / 36.1——直接调方法会在 36.0 设备上 NoSuchMethodError。
+            // 所以一律用 extras 的字符串键（新系统认，旧系统忽略）。
+            val builder = Notification.Builder(this, NotificationChannels.TIMER)
+                .setSmallIcon(R.drawable.ic_stat_seed)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(open)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setStyle(
+                    Notification.ProgressStyle()
+                        .setProgress(percent)
+                        .setProgressSegments(
+                            listOf(Notification.ProgressStyle.Segment(100))
+                        )
                 )
-            )
-            .setContentText(
-                getString(
-                    if (paused) R.string.notification_timer_paused_text
-                    else R.string.notification_timer_text
+                .setShortCriticalText(
+                    if (paused) getString(R.string.notification_short_paused)
+                    else getString(
+                        R.string.notification_short_remaining,
+                        ((state.remainingMillis + 59_999L) / 60_000L).toInt().coerceAtLeast(0)
+                    )
                 )
-            )
-            .setOngoing(true)
-            .setContentIntent(open)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .build()
+                .addExtras(
+                    Bundle().apply { putBoolean("android.requestPromotedOngoing", true) }
+                )
+            val notification = builder.build()
+            logPromotion(notification)
+            notification
+        } else {
+            // ---- 低版本：普通常驻进度通知 ----
+            NotificationCompat.Builder(this, NotificationChannels.TIMER)
+                .setSmallIcon(R.drawable.ic_stat_seed)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setProgress(100, percent, false)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(open)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .build()
+        }
     }
 
-    private fun updateNotification() {
-        val manager = getSystemService(android.app.NotificationManager::class.java) ?: return
-        manager.notify(NOTIFICATION_ID, buildNotification())
+    /**
+     * 把「这条通知到底具不具备被提升为 Live Update 的条件」写进日志。
+     *
+     * 真机验收 N15 只靠它判定（本机与 CI 都没有 36.1 设备）：两个 API 都是 API 36 起的，
+     * 而这个函数只会在 `SDK_INT >= 36` 的分支里被调用。
+     * 注意它只报告**系统层面**的结论：用户仍可能在系统设置里单独关掉本应用的 Live Update。
+     */
+    private fun logPromotion(notification: Notification) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return
+        val manager = getSystemService(NotificationManager::class.java)
+        android.util.Log.i(
+            "SeedTime",
+            "计时通知：可提升=" + notification.hasPromotableCharacteristics() +
+                " 允许提升=" + (manager?.canPostPromotedNotifications() ?: false)
+        )
     }
+
+    /**
+     * 推送通知。节流到「剩余秒数 / 阶段 / 是否暂停真的变了」才重建：
+     * tick 是 500ms 一次，不节流就是每秒两次跨进程 binder 调用。
+     */
+    private fun updateNotification(force: Boolean = false) {
+        val state = _state.value
+        val key = notificationKey(state)
+        if (!force && key == lastNotificationKey) return
+        lastNotificationKey = key
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(NOTIFICATION_ID, buildNotification(state))
+    }
+
+    /** 通知的「内容指纹」：这三个值没变就没必要重建通知 */
+    private fun notificationKey(state: TimerState): String =
+        "${state.phase}|${state.paused}|${state.remainingMillis / 1000L}"
 
     override fun onDestroy() {
+        destroyed = true
         tickJob?.cancel()
         tickJob = null
+        // 亮屏 / 熄屏 / 解锁广播必须反注册：服务会反复创建销毁，漏一次就是一份泄漏的接收器
+        runCatching { unregisterReceiver(screenStateReceiver) }
+        lastNotificationKey = null
         // releaseLock 只是给几个 volatile 标记赋值，同步调用即可，
         // 原来包在 scope.launch 里，服务已经销毁后协程可能来不及执行。
         releaseLock()

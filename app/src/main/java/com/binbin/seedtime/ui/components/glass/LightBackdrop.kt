@@ -53,3 +53,13 @@ fun Modifier.lightBackdrop(): Modifier {
     val field = LocalLiquid.current.field
     return drawBehind { drawLightField(field) }
 }
+
+/**
+ * 把**任意**一份光场画在容器背后。
+ *
+ * 锁屏专注页的柔光强度与正常页面差一个数量级（见 `ui/theme/Glass.kt` 的 `LockScreenField`），
+ * 所以它传自己那份 field 进来。衰减曲线共用 [drawLightField]，绝不另写一份——
+ * 两边曲线不一致时，纯 Kotlin 层算出的「最坏像素」就不再是屏幕上真实的像素。
+ */
+@Composable
+fun Modifier.lightBackdropOf(field: LightField): Modifier = drawBehind { drawLightField(field) }

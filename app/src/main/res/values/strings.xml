@@ -132,6 +132,10 @@
     <string name="settings_escape_pin_dialog">设置 6 位数字密码</string>
     <string name="settings_escape_limit">每日紧急退出次数</string>
     <string name="settings_quote_enabled">显示励志语</string>
+    <string name="settings_lock_screen_focus">锁屏专注显示</string>
+    <string name="settings_lock_screen_focus_desc">专注期间在锁屏上显示倒计时与进度环；未开锁机也能用</string>
+    <string name="settings_keep_screen_on_focus">专注时保持屏幕常亮</string>
+    <string name="settings_keep_screen_on_focus_desc">关掉则按系统设置息屏，更省电</string>
     <string name="settings_whitelist">白名单</string>
     <string name="settings_whitelist_count">已选 %1$d 个应用</string>
     <string name="settings_permission_guide">权限与后台自启</string>
@@ -237,6 +241,15 @@
     <string name="lock_service_unavailable">拦截服务未开启，本次不锁定</string>
     <string name="lock_degraded">检测到系统时间被修改</string>
 
+    <!-- 锁屏专注页 -->
+    <string name="lock_screen_focusing">专注学习中…</string>
+    <string name="lock_screen_resting">休息中…</string>
+    <string name="lock_screen_dnd">专注进行中 · 请勿打扰</string>
+    <string name="lock_screen_break_dnd">休息中 · 稍后继续</string>
+    <string name="lock_screen_paused_dnd">已暂停 · 准备继续</string>
+    <string name="lock_screen_swipe_dismiss">上滑收起</string>
+    <string name="home_open_lock_screen">锁屏专注</string>
+
     <!-- 紧急退出 -->
     <string name="escape_quota_exhausted">今日紧急退出次数已用完，明天再来</string>
     <string name="escape_wrong_pin">密码不正确</string>
@@ -247,11 +260,19 @@
 
     <!-- 通知 -->
     <string name="notification_timer_title">专注进行中</string>
-    <string name="notification_timer_text">保持专注，时间在流逝</string>
     <string name="notification_timer_paused_title">专注已暂停</string>
-    <string name="notification_timer_paused_text">恢复后接着剩余时间继续</string>
+    <!-- 进度通知：%1$s 是倒计时 mm:ss -->
+    <string name="notification_timer_progress_text">剩 %1$s</string>
+    <string name="notification_timer_progress_paused">已暂停 · 剩 %1$s</string>
+    <!-- Live Update 状态标 chip：系统建议 ≤ 7 字符 -->
+    <string name="notification_short_remaining">剩%1$d分</string>
+    <string name="notification_short_paused">已暂停</string>
     <string name="notification_channel_timer">计时中</string>
     <string name="notification_channel_timer_desc">专注计时进行中的常驻通知</string>
+    <string name="notification_focus_done_title">专注完成</string>
+    <string name="notification_focus_done_text">已专注 %1$d 分钟，休息 %2$d 分钟</string>
+    <string name="notification_channel_focus_done">专注完成</string>
+    <string name="notification_channel_focus_done_desc">一次专注自然到点时的提示音与震动</string>
     <string name="notification_channel_reminder">学习提醒</string>
     <string name="notification_channel_reminder_desc">习惯学习、久坐护眼、遗忘回归与 D-Day 提醒</string>
     <string name="notification_reminder_habit">该学习了</string>

@@ -12,12 +12,11 @@ import com.binbin.seedtime.domain.lock.EscapeQuota
 import com.binbin.seedtime.service.FocusTimerService
 import com.binbin.seedtime.ui.lockui.LockActivity
 import com.binbin.seedtime.util.PinHasher
+import com.binbin.seedtime.util.todayKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
-import java.util.Locale
 
 /**
  * 紧急退出对话框（Plan 默认项：每天 3 次，6 位 PIN，用完当日不可再解锁）。
@@ -97,16 +96,5 @@ object EscapeDialog {
             com.binbin.seedtime.service.lock.ScheduledLockNotifier.cancel(context)
         }
         return EscapeResult(true, R.string.escape_success)
-    }
-
-    private fun todayKey(): String {
-        val cal = Calendar.getInstance()
-        return String.format(
-            Locale.CHINA,
-            "%04d-%02d-%02d",
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH) + 1,
-            cal.get(Calendar.DAY_OF_MONTH)
-        )
     }
 }

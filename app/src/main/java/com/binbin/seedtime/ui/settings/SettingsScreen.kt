@@ -130,6 +130,8 @@ fun SettingsScreen(
     val tierName by settings.lockTier.collectAsState(initial = LockTier.STANDARD.name)
     val escapeLimit by settings.escapeLimitPerDay.collectAsState(initial = 3)
     val quoteEnabled by settings.quoteEnabled.collectAsState(initial = true)
+    val lockScreenFocus by settings.lockScreenFocus.collectAsState(initial = false)
+    val keepScreenOnFocus by settings.keepScreenOnFocus.collectAsState(initial = true)
     val whitelist by settings.lockWhitelist.collectAsState(initial = emptySet())
     val scheduledLockEnabled by settings.scheduledLockEnabled.collectAsState(initial = false)
     val scheduledLockStart by settings.scheduledLockStart.collectAsState(initial = 23 * 60)
@@ -387,6 +389,28 @@ fun SettingsScreen(
                 title = stringResource(R.string.home_one_tap_title),
                 subtitle = oneTap.joinToString(" / "),
                 onClick = { showOneTapDialog = true }
+            )
+            // 锁屏专注页的两个开关放在「番茄」而不是「锁机」：它们不依赖锁机，
+            // 不开锁机也能在锁屏上看到倒计时。
+            SettingRow(
+                title = stringResource(R.string.settings_lock_screen_focus),
+                subtitle = stringResource(R.string.settings_lock_screen_focus_desc),
+                trailing = {
+                    Switch(
+                        checked = lockScreenFocus,
+                        onCheckedChange = { value -> scope.launch { settings.setLockScreenFocus(value) } }
+                    )
+                }
+            )
+            SettingRow(
+                title = stringResource(R.string.settings_keep_screen_on_focus),
+                subtitle = stringResource(R.string.settings_keep_screen_on_focus_desc),
+                trailing = {
+                    Switch(
+                        checked = keepScreenOnFocus,
+                        onCheckedChange = { value -> scope.launch { settings.setKeepScreenOnFocus(value) } }
+                    )
+                }
             )
         }
 

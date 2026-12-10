@@ -13,11 +13,16 @@
           TYPE_ACCESSIBILITY_OVERLAY，不需要悬浮窗权限，也不受后台启动限制。
         - 不申请 REQUEST_INSTALL_PACKAGES：查到新版本只打开浏览器的下载页，
           下载与安装都交给系统浏览器与系统安装器，App 不自己装包。
+        - 申请 POST_PROMOTED_NOTIFICATIONS（Android 16 起的普通权限）：只为让专注计时的
+          常驻通知被系统提升为 Live Update（锁屏 / 息屏上整条展开 + 状态标 chip）。
+          它不授予任何联网、读取或后台能力；低于 API 36 的系统直接忽略。
     -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 仅用于把计时通知提升为 Live Update（锁屏 / 息屏可见）；不涉及联网与任何用户数据 -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
 

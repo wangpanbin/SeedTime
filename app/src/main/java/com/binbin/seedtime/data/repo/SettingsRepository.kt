@@ -46,6 +46,12 @@ class SettingsRepository(context: Context) {
         val ESCAPE_USED_COUNT = intPreferencesKey("escape_used_count")
         val QUOTE_ENABLED = booleanPreferencesKey("quote_enabled")
 
+        // ---- 锁屏专注页 ----
+        /** 展示模式：锁机未开启时，专注期间是否把专注页盖到锁屏上（默认关） */
+        val LOCK_SCREEN_FOCUS = booleanPreferencesKey("lock_screen_focus")
+        /** 专注期间是否保持屏幕常亮（默认开，与旧版锁机行为一致） */
+        val KEEP_SCREEN_ON_FOCUS = booleanPreferencesKey("keep_screen_on_focus")
+
         // ---- 锁机会话（用于重启后恢复锁定状态）----
         val LOCK_SESSION_STARTED_AT = longPreferencesKey("lock_session_started_at")
         val LOCK_SESSION_PLANNED_MILLIS = longPreferencesKey("lock_session_planned_millis")
@@ -109,6 +115,10 @@ class SettingsRepository(context: Context) {
         LockPrerequisites.normalizeQuota(it[Keys.ESCAPE_LIMIT_PER_DAY] ?: 3)
     }
     val quoteEnabled: Flow<Boolean> = store.data.map { it[Keys.QUOTE_ENABLED] ?: true }
+
+    // ---- 锁屏专注页 ----
+    val lockScreenFocus: Flow<Boolean> = store.data.map { it[Keys.LOCK_SCREEN_FOCUS] ?: false }
+    val keepScreenOnFocus: Flow<Boolean> = store.data.map { it[Keys.KEEP_SCREEN_ON_FOCUS] ?: true }
 
     // ---- 定时锁机 ----
     val scheduledLockEnabled: Flow<Boolean> = store.data.map { it[Keys.SCHEDULED_LOCK_ENABLED] ?: false }
@@ -215,6 +225,13 @@ class SettingsRepository(context: Context) {
     suspend fun currentQuoteEnabled(): Boolean =
         store.data.first()[Keys.QUOTE_ENABLED] ?: true
 
+    // ---- 锁屏专注页 ----
+    suspend fun currentLockScreenFocus(): Boolean =
+        store.data.first()[Keys.LOCK_SCREEN_FOCUS] ?: false
+
+    suspend fun currentKeepScreenOnFocus(): Boolean =
+        store.data.first()[Keys.KEEP_SCREEN_ON_FOCUS] ?: true
+
     suspend fun currentUpdateAutoCheck(): Boolean =
         store.data.first()[Keys.UPDATE_AUTO_CHECK] ?: false
 
@@ -299,6 +316,10 @@ class SettingsRepository(context: Context) {
     }
     suspend fun setEscapeLimitPerDay(v: Int) = store.edit { it[Keys.ESCAPE_LIMIT_PER_DAY] = v }
     suspend fun setQuoteEnabled(v: Boolean) = store.edit { it[Keys.QUOTE_ENABLED] = v }
+
+    // ---- 锁屏专注页 ----
+    suspend fun setLockScreenFocus(v: Boolean) = store.edit { it[Keys.LOCK_SCREEN_FOCUS] = v }
+    suspend fun setKeepScreenOnFocus(v: Boolean) = store.edit { it[Keys.KEEP_SCREEN_ON_FOCUS] = v }
 
     suspend fun setCheckinThresholdMinutes(v: Int) = store.edit { it[Keys.CHECKIN_THRESHOLD_MINUTES] = v }
     suspend fun setRemindHabit(v: Boolean) = store.edit { it[Keys.REMIND_HABIT] = v }
@@ -439,7 +460,9 @@ class SettingsRepository(context: Context) {
     private val boolKeys = keysOf(
         Keys.LOCK_ENABLED, Keys.QUOTE_ENABLED, Keys.REMIND_HABIT, Keys.REMIND_BREAK,
         Keys.REMIND_REGRESSION, Keys.REMIND_DDAY, Keys.REMIND_WEEKLY_REVIEW, Keys.QUIET_ENABLED,
-        Keys.EXPORT_ENCRYPT, Keys.UPDATE_AUTO_CHECK, Keys.SCHEDULED_LOCK_ENABLED
+        Keys.EXPORT_ENCRYPT, Keys.UPDATE_AUTO_CHECK, Keys.SCHEDULED_LOCK_ENABLED,
+        // 锁屏专注页的两个开关：必须在这里登记，否则导出 / 导入会静默丢值
+        Keys.LOCK_SCREEN_FOCUS, Keys.KEEP_SCREEN_ON_FOCUS
     )
 
     private val stringKeys = keysOf(
