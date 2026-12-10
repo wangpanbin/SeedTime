@@ -23,12 +23,21 @@ import androidx.core.graphics.drawable.toDrawable
 val LocalPalette = staticCompositionLocalOf { SeedPalettes.darkOf(ThemeId.DEFAULT) }
 
 /**
- * 主题入口。
+ * 当前生效的完整外观（色表 + 光场 + 玻璃参数）。
  *
- * 不做动态取色（Android 12+ wallpaper 取色）——主色由用户显式选择，
- * 保证「4 个主题 × 明暗 2 种」这个矩阵是唯一事实源，机型之间观感一致。
+ * 三者必须一起切换：玻璃卡面是按光场算出来的，只换色表不换光场，卡面就会「透」错颜色。
+ */
+val LocalLiquid = staticCompositionLocalOf { SeedPalettes.look(ThemeId.DEFAULT, dark = true) }
+
+/**
+ * 外观入口。
  *
- * @param themeId 4 个色相之一
+ * 参数名里的 `themeId` 是历史命名（落库 key 不能改，见 ADR-0003 决策 1），语义已是**柔光色组**。
+ *
+ * 不做动态取色（Android 12+ wallpaper 取色）——色相由用户显式选择，
+ * 保证「4 个柔光色组 × 明暗 2 种」这个矩阵是唯一事实源，机型之间观感一致。
+ *
+ * @param themeId 4 个柔光色组之一（`ThemeId` 是旧名，不重命名以免动到持久化 key）
  * @param mode 跟随系统 / 浅色 / 深色
  * @param forceDark 非空时忽略 [mode]：锁机全屏页固定深色（浅色锁机会失去阻断感）
  */
@@ -45,6 +54,7 @@ fun SeedTimeTheme(
         ThemeMode.DARK -> true
     }
     val palette = SeedPalettes.of(themeId, dark)
+    val look = SeedPalettes.look(themeId, dark)
 
     // 状态栏/导航栏图标明暗必须跟着走：enableEdgeToEdge 之后是透明栏，
     // 浅色底上若还是白色图标就等于没有图标。
@@ -61,7 +71,7 @@ fun SeedTimeTheme(
         }
     }
 
-    CompositionLocalProvider(LocalPalette provides palette) {
+    CompositionLocalProvider(LocalPalette provides palette, LocalLiquid provides look) {
         MaterialTheme(
             colorScheme = palette.toColorScheme(),
             typography = Typography,

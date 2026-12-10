@@ -42,7 +42,6 @@ import com.binbin.seedtime.ui.components.PageHeader
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.formatMonthDay
 import com.binbin.seedtime.ui.theme.Accent
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -108,7 +107,6 @@ fun WeeklyReviewScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())

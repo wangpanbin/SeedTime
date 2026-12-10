@@ -7,4 +7,16 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <!--
+        启动窗口底色（配合 themes.xml 的 android:windowBackground）。
+        XML 里拿不到用户在 App 内选的色组，只能按系统明暗给一个方向正确的颜色。
+
+        液态玻璃改造后，这个值必须与**柔光场基色**一致（生长绿浅色 = #DCEAE4），
+        因为 Compose 首帧画的就是柔光场；两边对上了，冷启动就不会出现
+        「系统白底 → 彩色场」那一瞬闪变。具体到用户所选色组的精确底色，
+        由 MainActivity.applyWindowBackground() 在 setContent 之前同步设给窗口。
+        取舍见 docs/adr/0001-theme-and-appearance.md 与 ADR-0003。
+    -->
+    <color name="window_background">#DCEAE4</color>
 </resources>

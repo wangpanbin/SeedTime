@@ -37,7 +37,6 @@ import com.binbin.seedtime.domain.achieve.AchievementRules
 import com.binbin.seedtime.service.achievement.AchievementSync
 import com.binbin.seedtime.ui.components.PageHeader
 import com.binbin.seedtime.ui.theme.Accent
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.Outline
 import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
@@ -69,7 +68,6 @@ fun AchievementScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {

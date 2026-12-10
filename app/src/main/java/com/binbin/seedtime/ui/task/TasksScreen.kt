@@ -1,8 +1,11 @@
 package com.binbin.seedtime.ui.task
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,17 +31,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.binbin.seedtime.R
 import com.binbin.seedtime.data.db.TaskEntity
 import com.binbin.seedtime.di.ServiceLocator
@@ -47,18 +64,30 @@ import com.binbin.seedtime.domain.task.TaskRules
 import com.binbin.seedtime.domain.task.TaskStatus
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.ThinDivider
+import com.binbin.seedtime.ui.components.formatClock
+import com.binbin.seedtime.ui.components.glass.CompletedStamp
+import com.binbin.seedtime.ui.components.glass.CompletionCeremony
+import com.binbin.seedtime.ui.motion.EmphasisEasing
+import com.binbin.seedtime.ui.motion.MotionSpec
+import com.binbin.seedtime.ui.motion.dropletLayer
+import com.binbin.seedtime.ui.motion.rememberDropletController
+import com.binbin.seedtime.ui.nav.sharedCard
 import com.binbin.seedtime.ui.theme.Accent
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.SurfaceHigh
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * 任务页（底部第五个页签）。
  *
- * 首页一个字不改：不想用任务时依然三秒开始专注。
+ * 首页只保留一键专注的主干：不想用任务时依然三秒开始专注。
+ * 液态玻璃改造把首页的「一键时长」从 chips 换成了液态刻度尺（见 ADR-0003）：
+ * 那是对「一个字不改」的**唯一一次明确破例**，代价与底线写在
+ * `plans/app-craft-v3-liquid-glass.md` 的 Q10 与 `docs/spec/seedtime-v2.md`。
  * 收集箱、项目、每周回顾都是这里的二级页，底部栏不会再变长。
  */
 @Composable
@@ -66,7 +95,10 @@ import kotlinx.coroutines.launch
 fun TasksScreen(
     onOpenInbox: () -> Unit,
     onOpenProjects: () -> Unit,
-    onOpenReview: () -> Unit
+    onOpenReview: () -> Unit,
+    onOpenTask: (Long) -> Unit,
+    editRequestId: Long?,
+    onEditRequestHandled: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -82,6 +114,39 @@ fun TasksScreen(
     var editing by remember { mutableStateOf<TaskEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<TaskEntity?>(null) }
+
+    // 完成仪式的触发点：勾选那一刻勾选框在**窗口坐标系**里的位置。
+    //
+    // 为什么不把粒子画在任务行里：勾选后任务立刻被归入「已完成」分区，那一行会被重组到
+    // 另一张卡片里，行内的 Canvas 随实例消失，星花会连同动画一起被取消。
+    // 所以改成屏幕级 overlay，并且用 Popup 它不需要包一层 Box 去重构整页布局。
+    var burst by remember { mutableStateOf<CompletionBurst?>(null) }
+    LaunchedEffect(burst) {
+        if (burst != null) {
+            delay(MotionSpec.CEREMONY_MS.toLong() + 40L)
+            burst = null
+        }
+    }
+    val burstSizePx = with(LocalDensity.current) { 64.dp.toPx() }
+
+    // 正在放大到详情页的那一行：它的文字要在 0~60ms 内先彻底隐去（零重影第一段）。
+    // 放完 200ms 后清空，于是从详情页返回时文字已经在原位了。
+    var openingTaskId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(openingTaskId) {
+        if (openingTaskId != null) {
+            delay(MotionSpec.EMPHASIS_DURATION_MS.toLong() + 60L)
+            openingTaskId = null
+        }
+    }
+
+    // 详情页的「编辑」回来之后才弹对话框：表单接线只在这里存在
+    LaunchedEffect(editRequestId, tasks) {
+        val pending = editRequestId
+        if (pending != null) {
+            tasks.firstOrNull { it.id == pending }?.let { editing = it }
+            onEditRequestHandled()
+        }
+    }
 
     // 打开任务页时把到期的重复模板展开成今天的实例（幂等）
     LaunchedEffect(Unit) {
@@ -128,10 +193,33 @@ fun TasksScreen(
         }
     }
 
+    /** 点开详情：先标记「这一行的文字该隐去了」，再导航——顺序反了就会先看到重影 */
+    fun openDetail(task: TaskEntity) {
+        openingTaskId = task.id
+        onOpenTask(task.id)
+    }
+
+    /** 从任务起一次专注：计时服务是唯一事实源，界面只负责把参数递过去 */
+    fun startFocus(task: TaskEntity) {
+        scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
+    }
+
+    /**
+     * 勾选 / 取消勾选。
+     *
+     * 写库立即执行（数据不能等动画），但**完成仪式在原地绽开**：位置取自勾选框当下的坐标，
+     * 于是星花出现在手指刚点过的地方，而不是飘到「已完成」分区去放烟花。
+     */
+    fun toggleTask(task: TaskEntity, done: Boolean, bounds: Rect?) {
+        scope.launch { repo.setTaskDone(task.id, done) }
+        if (done && bounds != null) {
+            burst = CompletionBurst(taskId = task.id, bounds = bounds)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
@@ -201,11 +289,10 @@ fun TasksScreen(
             projectName = projectName,
             subjectName = subjectName,
             progressText = progressText,
-            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
-            onClick = { editing = it },
-            onFocus = { task ->
-                scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
-            }
+            hiddenTaskId = openingTaskId,
+            onToggle = ::toggleTask,
+            onClick = ::openDetail,
+            onFocus = ::startFocus
         )
 
         TaskSection(
@@ -214,8 +301,9 @@ fun TasksScreen(
             projectName = projectName,
             subjectName = subjectName,
             progressText = progressText,
-            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
-            onClick = { editing = it },
+            hiddenTaskId = openingTaskId,
+            onToggle = ::toggleTask,
+            onClick = ::openDetail,
             onFocus = { task ->
                 scope.launch { TaskUi.startFocusForTask(context, task, subjectName(task.subjectId)) }
             }
@@ -228,8 +316,9 @@ fun TasksScreen(
                 projectName = projectName,
                 subjectName = subjectName,
                 progressText = { null },
-                onToggle = { _, _ -> },
-                onClick = { editing = it },
+                hiddenTaskId = null,
+                onToggle = { _, _, _ -> },
+                onClick = ::openDetail,
                 onFocus = null
             )
         }
@@ -240,8 +329,9 @@ fun TasksScreen(
             projectName = projectName,
             subjectName = subjectName,
             progressText = progressText,
-            onToggle = { task, done -> scope.launch { repo.setTaskDone(task.id, done) } },
-            onClick = { editing = it },
+            hiddenTaskId = openingTaskId,
+            onToggle = ::toggleTask,
+            onClick = ::openDetail,
             onFocus = null
         )
 
@@ -249,6 +339,23 @@ fun TasksScreen(
 
         TextButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.task_new), color = Accent)
+        }
+    }
+
+    // 完成仪式 overlay：Popup 不占布局位置，也不需要把整页包进 Box
+    burst?.let { pending ->
+        val offset = IntOffset(
+            (pending.bounds.center.x - burstSizePx / 2f).roundToInt(),
+            (pending.bounds.center.y - burstSizePx / 2f).roundToInt()
+        )
+        Popup(
+            popupPositionProvider = remember(pending) { FixedPositionProvider(offset) },
+            properties = PopupProperties(focusable = false, clippingEnabled = false)
+        ) {
+            CompletionCeremony(
+                active = true,
+                modifier = Modifier.size(64.dp)
+            )
         }
     }
 
@@ -364,14 +471,32 @@ private fun TaskSection(
     projectName: (Long?) -> String?,
     subjectName: (Long?) -> String?,
     progressText: (TaskEntity) -> String?,
-    onToggle: (TaskEntity, Boolean) -> Unit,
+    hiddenTaskId: Long?,
+    onToggle: (TaskEntity, Boolean, Rect?) -> Unit,
     onClick: (TaskEntity) -> Unit,
     onFocus: ((TaskEntity) -> Unit)?
 ) {
     if (tasks.isEmpty()) return
     val context = LocalContext.current
+
+    // 勾选 → 分区计数：飞珠落点之后才更新数字（Q21）。
+    // 任务行本身是即时归位的（写库不等动画），只有这个计数愿意等——
+    // 于是“一行消失”与“数字减一”之间多出一条看得见的因果。
+    val droplets = rememberDropletController()
+    var shownCount by remember { mutableIntStateOf(tasks.size) }
+    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    LaunchedEffect(tasks.size, droplets.isFlying) {
+        if (!droplets.isFlying) shownCount = tasks.size
+    }
+    val titleOffset = with(LocalDensity.current) { 44.dp.toPx() to 30.dp.toPx() }
+
     Spacer(Modifier.height(10.dp))
-    SectionCard(title = "$title（${tasks.size}）") {
+    SectionCard(
+        title = stringResource(R.string.task_section_title, title, shownCount),
+        modifier = Modifier
+            .onGloballyPositioned { cardBounds = it.boundsInWindow() }
+            .dropletLayer(droplets, Accent)
+    ) {
         tasks.forEachIndexed { index, task ->
             if (index > 0) ThinDivider()
             TaskRow(
@@ -383,7 +508,18 @@ private fun TaskSection(
                     subjectName = subjectName(task.subjectId),
                     progress = progressText(task)
                 ),
-                onToggle = { onToggle(task, it) },
+                hideText = hiddenTaskId == task.id,
+                onToggle = { done, bounds ->
+                    val card = cardBounds
+                    if (done && bounds != null && card != null) {
+                        droplets.launch(
+                            from = bounds.center,
+                            to = Offset(card.left + titleOffset.first, card.top + titleOffset.second),
+                            onLanded = { shownCount = tasks.size }
+                        )
+                    }
+                    onToggle(task, done, bounds)
+                },
                 onClick = { onClick(task) },
                 onFocus = onFocus?.let { focus -> { focus(task) } }
             )
@@ -395,35 +531,89 @@ private fun TaskSection(
 private fun TaskRow(
     task: TaskEntity,
     subtitle: String?,
-    onToggle: (Boolean) -> Unit,
+    hideText: Boolean,
+    onToggle: (Boolean, Rect?) -> Unit,
     onClick: () -> Unit,
     onFocus: (() -> Unit)?
 ) {
     val done = TaskStatus.from(task.status) == TaskStatus.DONE
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Checkbox(
-            checked = done,
-            onCheckedChange = onToggle,
-            colors = CheckboxDefaults.colors(checkedColor = Accent)
+    val context = LocalContext.current
+
+    // 勾选框在窗口里的位置：完成仪式要回到手指刚点过的地方绽开（见 TasksScreen.toggleTask）
+    var checkboxBounds by remember { mutableStateOf<Rect?>(null) }
+
+    // 零重影第一段：点开详情后，这一行的文字必须在 0~60ms 内彻底隐去。
+    // 回程则晚于详情页文字开始消失（100~200ms 的对称窗口）。
+    val textAlpha by animateFloatAsState(
+        targetValue = if (hideText) 0f else 1f,
+        animationSpec = if (hideText) {
+            tween(durationMillis = MotionSpec.OLD_TEXT_HIDE_END_MS, easing = EmphasisEasing)
+        } else {
+            tween(
+                durationMillis = MotionSpec.NEW_CONTENT_IN_END_MS - MotionSpec.NEW_CONTENT_IN_START_MS,
+                delayMillis = MotionSpec.NEW_CONTENT_IN_START_MS,
+                easing = EmphasisEasing
+            )
+        },
+        label = "rowTextAlpha"
+    )
+
+    // 共享元素的 key 必须与详情页拼出同一个值。
+    //
+    // **骨架与文字分开**（ADR-0003 决策 6）：进 `sharedBounds` 的只有一个不含子节点的
+    // 空 Box，所以转场抬过去的是卡面矩形，而不是这一行的文字与勾选框。
+    // 之前把整行放进共享层，靠「文字 alpha 归零」掩盖重叠——那是参数，不是机制，
+    // 一旦有人把隐去时长调慢就会立刻出现重影。
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .sharedCard(taskCardKey(task.id))
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { alpha = textAlpha }
+                .clickable { onClick() }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .onGloballyPositioned { checkboxBounds = it.boundsInWindow() },
+            contentAlignment = Alignment.Center
+        ) {
+            Checkbox(
+                checked = done,
+                onCheckedChange = { onToggle(it, checkboxBounds) },
+                colors = CheckboxDefaults.colors(checkedColor = Accent)
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = task.title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = if (done) TextTertiary else TextPrimary,
-                textDecoration = if (done) TextDecoration.LineThrough else TextDecoration.None
+                // 提示词的铁律：严禁横线划掉。完成态改用「变淡退后一层」，
+                // 再用下面的时间戳胶囊把「已完成」这件事说清楚（横线本来承担的职责）。
+                color = if (done) TextPrimary.copy(alpha = MotionSpec.COMPLETED_TITLE_ALPHA) else TextPrimary
             )
+            val completedAt = task.completedAt
+            if (done && completedAt != null) {
+                CompletedStamp(
+                    time = stringResource(
+                        R.string.task_completed_at,
+                        formatClock(context, completedAt)
+                    ),
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
             if (subtitle != null) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextTertiary
+                    color = TextTertiary,
+                    modifier = Modifier.padding(top = 2.dp)
                 )
             }
         }
@@ -431,6 +621,7 @@ private fun TaskRow(
             TextButton(onClick = onFocus) {
                 Text(stringResource(R.string.task_start_focus), color = Accent)
             }
+        }
         }
     }
 }
@@ -451,6 +642,19 @@ private fun EntryChip(label: String, count: Int, onClick: () -> Unit) {
             color = TextSecondary
         )
     }
+}
+
+/** 已在勾选位置绽开的仪式（窗口坐标系 + 任务 id，id 只用于日志与去重） */
+private data class CompletionBurst(val taskId: Long, val bounds: Rect)
+
+/** 把 Popup 钉在绝对窗口坐标上：完成仪式必须回到手指刚点过的位置 */
+private class FixedPositionProvider(private val offset: IntOffset) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset = offset
 }
 
 /** 只给分区判定用的领域快照 */

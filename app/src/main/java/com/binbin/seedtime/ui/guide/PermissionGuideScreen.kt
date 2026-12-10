@@ -51,7 +51,6 @@ import com.binbin.seedtime.R
 import com.binbin.seedtime.service.LockAccessibilityService
 import com.binbin.seedtime.service.LockAdminReceiver
 import com.binbin.seedtime.ui.theme.Accent
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.Outline
 import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
@@ -90,7 +89,6 @@ fun PermissionGuideScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .systemBarsPadding()
     ) {
         ScreenHeader(title = stringResource(R.string.guide_title), onBack = onBack)

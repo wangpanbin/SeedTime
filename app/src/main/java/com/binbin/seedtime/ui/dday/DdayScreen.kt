@@ -48,7 +48,6 @@ import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.domain.dday.DdayKind
 import com.binbin.seedtime.ui.theme.DangerRed
 import com.binbin.seedtime.ui.theme.InfoBlue
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.Outline
 import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
@@ -96,7 +95,6 @@ fun DdayScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {

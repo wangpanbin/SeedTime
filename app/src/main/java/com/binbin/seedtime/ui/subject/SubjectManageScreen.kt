@@ -49,7 +49,6 @@ import com.binbin.seedtime.data.db.SubjectEntity
 import com.binbin.seedtime.data.repo.SubjectRepository
 import com.binbin.seedtime.di.ServiceLocator
 import com.binbin.seedtime.ui.theme.DangerRed
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.Outline
 import com.binbin.seedtime.ui.theme.Surface
 import com.binbin.seedtime.ui.theme.TextPrimary
@@ -106,7 +105,6 @@ fun SubjectManageScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {

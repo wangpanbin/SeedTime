@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,9 +22,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.binbin.seedtime.R
+import com.binbin.seedtime.ui.components.glass.FocusedNumber
+import com.binbin.seedtime.ui.components.glass.GlassContainer
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.Outline
-import com.binbin.seedtime.ui.theme.Surface as SurfaceColor
 import com.binbin.seedtime.ui.theme.TextPrimary
 import com.binbin.seedtime.ui.theme.TextSecondary
 import com.binbin.seedtime.ui.theme.TextTertiary
@@ -60,22 +59,24 @@ fun PageHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier)
     }
 }
 
-/** 分组卡片：一个标题 + 内容 */
+/**
+ * 分组卡片：一个标题 + 内容。
+ *
+ * 全站的卡片都收敛到这一个入口，于是「换一整套外观体系」只需要改
+ * [GlassContainer]：圆角、棱、焦散影、卡面色都在那里，调用点不需要知道玻璃是怎么画的。
+ *
+ * @param glow 主角卡开关（80/20 法则的 20）。全站只允许 1~2 块，其余一律保持清透无色
+ */
 @Composable
 fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
+    glow: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = SurfaceColor,
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-            Column(modifier = Modifier.padding(top = 10.dp), content = content)
-        }
+    GlassContainer(modifier = modifier.fillMaxWidth(), glow = glow) {
+        Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+        Column(modifier = Modifier.padding(top = 10.dp), content = content)
     }
 }
 
@@ -175,7 +176,7 @@ fun NavIcon(kind: Int, active: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** 统计数字块 */
+/** 统计数字块。数值用 [FocusedNumber]：等宽数字 + 变化时微虚焦合焦，不左右乱晃 */
 @Composable
 fun StatTile(
     label: String,
@@ -184,7 +185,7 @@ fun StatTile(
     accent: Boolean = false
 ) {
     Column(modifier = modifier) {
-        Text(
+        FocusedNumber(
             text = value,
             style = MaterialTheme.typography.headlineMedium,
             color = if (accent) Accent else TextPrimary
@@ -252,4 +253,9 @@ fun formatMonthDay(context: android.content.Context, millis: Long): String =
 
 fun formatMonthDayTime(context: android.content.Context, millis: Long): String =
     SimpleDateFormat(context.getString(R.string.date_pattern_month_day_time), Locale.CHINA)
+        .format(Date(millis))
+
+/** 只取钟点（完成时间胶囊用）。pattern 同样进 strings.xml，与上面两条同一规矩。 */
+fun formatClock(context: android.content.Context, millis: Long): String =
+    SimpleDateFormat(context.getString(R.string.date_pattern_clock), Locale.CHINA)
         .format(Date(millis))

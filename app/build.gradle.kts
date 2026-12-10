@@ -134,6 +134,9 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
+    // 显式声明：`SharedTransitionLayout` 在 androidx.compose.animation 里。
+    // 之前只有 material3 的传递依赖，直接 import 属于隐式依赖，升 BOM 时可能静默失效。
+    implementation(libs.androidx.compose.animation)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.SeedTime" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.SeedTime" parent="android:Theme.Material.Light.NoActionBar">
+        <!--
+            启动窗口（starting window）底色。系统在本进程 onCreate 之前就画好了它，
+            所以这里只能用「跟随系统明暗」的 XML 资源；运行中精确到用户所选主题的底色
+            由 MainActivity / LockActivity 的 applyWindowBackground() 负责。
+        -->
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
 </resources>

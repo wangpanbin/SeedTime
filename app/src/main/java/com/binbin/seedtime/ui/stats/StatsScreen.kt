@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -53,11 +54,11 @@ import com.binbin.seedtime.domain.stats.StatsRange
 import com.binbin.seedtime.ui.components.NumberStepper
 import com.binbin.seedtime.ui.components.SectionCard
 import com.binbin.seedtime.ui.components.StatTile
+import com.binbin.seedtime.ui.components.glass.CrescentCup
 import com.binbin.seedtime.ui.components.ThinDivider
 import com.binbin.seedtime.ui.components.formatMonthDayTime
 import com.binbin.seedtime.ui.theme.Accent
 import com.binbin.seedtime.ui.theme.AccentInk
-import com.binbin.seedtime.ui.theme.Bg
 import com.binbin.seedtime.ui.theme.ChartColors
 import com.binbin.seedtime.ui.theme.DangerRed
 import com.binbin.seedtime.ui.theme.SurfaceHigh
@@ -134,7 +135,6 @@ fun StatsScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
@@ -174,7 +174,8 @@ fun StatsScreen() {
                 )
             }
         } else {
-            SectionCard(title = stringResource(R.string.stats_total)) {
+            // 全站两块「主角卡」之二：账本页的主数字卡允许透彩光
+            SectionCard(title = stringResource(R.string.stats_total), glow = true) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -247,7 +248,9 @@ fun StatsScreen() {
             SectionCard(title = stringResource(R.string.stats_goal_title)) {
                 GoalRow(
                     label = stringResource(R.string.stats_goal_day),
-                    progress = goal.day
+                    progress = goal.day,
+                    // 日目标用双波弯月水杯：周/月继续用文字，免得账本页变成三张图表互抢
+                    cup = true
                 )
                 GoalRow(
                     label = stringResource(R.string.stats_goal_week),
@@ -336,11 +339,11 @@ fun StatsScreen() {
     }
 }
 
-/** 24 小时分布柱状图。用图表色板的固定强调色，与主题无关。 */
+/** 24 小时分布柱状图。用图表色板的固定强调色，与柔光色组无关。 */
 @Composable
 private fun HourDistribution(slices: List<HourSlice>) {
     val max = slices.maxOfOrNull { it.millis }?.coerceAtLeast(1L) ?: 1L
-    // 图表色板与主题色相无关：换主题时同一张图的颜色不变（spec：与主题无关的固定配色）
+    // 图表色板与色组无关：换色组时同一张图的颜色不变（spec：与外观无关的固定配色）
     val barColor = ChartColors.first()
     Canvas(
         modifier = Modifier
@@ -375,7 +378,8 @@ private fun statsPeak(slices: List<HourSlice>): HourSlice? =
 @Composable
 private fun GoalRow(
     label: String,
-    progress: GoalProgress
+    progress: GoalProgress,
+    cup: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -383,6 +387,15 @@ private fun GoalRow(
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (cup) {
+            CrescentCup(
+                // ratio 由 domain 层算好（未设目标时为 0），界面不再重复一遍除法
+                progress = progress.ratio,
+                modifier = Modifier
+                    .size(46.dp)
+                    .padding(end = 12.dp)
+            )
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
             Text(
