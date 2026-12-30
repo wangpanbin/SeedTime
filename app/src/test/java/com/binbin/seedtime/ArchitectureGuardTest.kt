@@ -283,6 +283,22 @@ class ArchitectureGuardTest {
     }
 
     @Test
+    fun `反例自检 - 字符串里的 Log 字样不会吞掉后面的界面文案`() {
+        val offenders = Guards.hardcodedText(
+            mapOf("service/demo/DemoService.kt" to "val hint = \"call Log.i(x\"\nval ui = \"该休息了\"")
+        )
+        assertTrue("字符串里的 Log 字样让括号配对失准，后面的界面文案被整段吞掉，护栏恒真", offenders.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - 日志实参里的字符字面量不会让掩码提前结束`() {
+        val offenders = Guards.hardcodedText(
+            mapOf("service/demo/DemoService.kt" to "android.util.Log.i(\"SeedTime\", ')' + \"拦截切出\")")
+        )
+        assertTrue("字符字面量里的右括号让掩码提前结束，日志文案被误报成界面文案", offenders.isEmpty())
+    }
+
+    @Test
     fun `反例自检 - 写死的中文文案会被判出来`() {
         val offenders = Guards.hardcodedText(
             mapOf(
@@ -310,6 +326,20 @@ class ArchitectureGuardTest {
     fun `反例自检 - 第三处透彩光会被判出来`() {
         val problems = Guards.glow(mapOf("ui/settings/SettingsScreen.kt" to "SectionCard(glow = true) {}"))
         assertTrue("扫描器没有认出第三处透彩光，护栏恒真", problems.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - 透彩光出现在白名单外的文件会被判出来`() {
+        val problems = Guards.glow(
+            mapOf(
+                "ui/settings/SettingsScreen.kt" to "SectionCard(glow = true) {}",
+                "ui/home/HomeScreen.kt" to "SectionCard(glow = true) {}"
+            )
+        )
+        assertTrue(
+            "白名单外的文件没被判出来（总数恰好等于预算时预算分支不会报），护栏恒真",
+            problems == listOf("文件不在透彩光白名单里：ui/settings/SettingsScreen.kt")
+        )
     }
 
     @Test
@@ -618,7 +648,8 @@ private object Guards {
                 val detail = (drifted.map { "改了 " + it.name } + removed.map { "删了 " + it }).joinToString("、")
                 if (tableCreates.isEmpty()) {
                     problems += "表 " + name + " 的列定义变了（" + detail +
-                        "），SQLite 不能就地改列，迁移里没有重建表的建表语句"
+                        "）：SQLite 不能就地改列，只能重建表，而重建必带 DROP TABLE，" +
+                        "会被 MigrationPlan 的破坏性步骤护栏拦下——先确认这个改动是否必要，确需改就得同时改破坏性回退规则并走评审"
                 }
             }
             if (tableCreates.isNotEmpty() && !declared(after.createSql)) {
@@ -701,37 +732,80 @@ private class Scan(val code: String, val literals: List<String>) {
          *
          * 日志是诊断信息，不进界面；把日志文案算成界面文案，护栏会在 service/ 里满屏误报，
          * 逼着人把整个文件塞进白名单——那等于把规则废掉。
+         *
+         * 单趟扫描：只在「不在字面量里」的位置认 `Log.*(`，跳过实参时也按字面量与注释边界走。
+         * 反过来做（先整体匹配 `Log.` 再数括号）会被字符串里的 `Log.i(` 和字符字面量里的 `)` 带偏：
+         * 前者会让括号永远配不平、后面的界面文案被整段吞掉，后者会让掩码提前结束、把日志文案误报成界面文案。
          */
-        fun literalsOutsideLogs(source: String): List<String> = of(maskLogCalls(of(source).code)).literals
+        fun literalsOutsideLogs(source: String): List<String> {
+            val literals = mutableListOf<String>()
+            var i = 0
+            while (i < source.length) {
+                when {
+                    source.startsWith("/*", i) -> {
+                        val end = source.indexOf("*/", i + 2)
+                        i = if (end < 0) source.length else end + 2
+                    }
+                    source.startsWith("//", i) -> {
+                        val end = source.indexOf('\n', i)
+                        i = if (end < 0) source.length else end
+                    }
+                    source.startsWith(TRIPLE_QUOTE, i) -> {
+                        val end = source.indexOf(TRIPLE_QUOTE, i + 3)
+                        val stop = if (end < 0) source.length else end + 3
+                        literals += source.substring(i, stop)
+                        i = stop
+                    }
+                    source[i] == '"' -> {
+                        val literal = readQuoted(source, i, '"')
+                        literals += literal
+                        i += literal.length
+                    }
+                    source[i] == '\'' -> i += readQuoted(source, i, '\'').length
+                    (source[i] == 'L' || source[i] == 'a') && LOG_CALL.find(source, i)?.range?.first == i ->
+                        i = skipCall(source, i)
+                    else -> i++
+                }
+            }
+            return literals
+        }
 
         private val LOG_CALL = Regex("""\b(?:android\.util\.)?Log\.(?:d|i|v|w|e|wtf)\s*\(""")
 
-        /** 把 `Log.*(...)` 的实参整段抹成空格，长度不变，下标仍然对得上。 */
-        private fun maskLogCalls(code: String): String {
-            val masked = StringBuilder(code)
-            var from = 0
-            while (true) {
-                val match = LOG_CALL.find(code, from) ?: break
-                var i = match.range.last + 1
-                var depth = 1
-                while (i < code.length && depth > 0) {
-                    when (code[i]) {
-                        '(' -> depth++
-                        ')' -> depth--
-                        '"' -> {
-                            i++
-                            while (i < code.length && code[i] != '"') {
-                                if (code[i] == '\\') i++
-                                i++
-                            }
-                        }
+        /** 从 `Log.` 起始处跳过整条调用，返回右括号之后的下标；实参里的字面量与注释按边界跳过。 */
+        private fun skipCall(source: String, start: Int): Int {
+            val open = source.indexOf('(', start)
+            if (open < 0) return source.length
+            var i = open + 1
+            var depth = 1
+            while (i < source.length && depth > 0) {
+                when {
+                    source.startsWith("/*", i) -> {
+                        val end = source.indexOf("*/", i + 2)
+                        i = if (end < 0) source.length else end + 2
                     }
-                    i++
+                    source.startsWith("//", i) -> {
+                        val end = source.indexOf('\n', i)
+                        i = if (end < 0) source.length else end
+                    }
+                    source.startsWith(TRIPLE_QUOTE, i) -> {
+                        val end = source.indexOf(TRIPLE_QUOTE, i + 3)
+                        i = if (end < 0) source.length else end + 3
+                    }
+                    source[i] == '"' -> i += readQuoted(source, i, '"').length
+                    source[i] == '\'' -> i += readQuoted(source, i, '\'').length
+                    source[i] == '(' -> {
+                        depth++
+                        i++
+                    }
+                    source[i] == ')' -> {
+                        depth--
+                        i++
+                    }
+                    else -> i++
                 }
-                for (j in match.range.first until minOf(i, code.length)) masked.setCharAt(j, ' ')
-                from = i
             }
-            return masked.toString()
+            return i
         }
 
         private const val TRIPLE_QUOTE = "\"\"\""
