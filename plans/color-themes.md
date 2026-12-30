@@ -1,6 +1,6 @@
 # 彩色主题 + 明暗切换
 
-> 状态：19 个决策已确认，可执行。推翻「深色唯一形态 / 单一主色」的既有决策（AGENTS.md:79）。
+> 状态：19 个决策已确认，可执行。推翻「深色唯一形态 / 单一主色」的既有决策（AGENTS.md「代码风格」外观条目）。
 
 ## Context
 
@@ -25,7 +25,7 @@
 | 窗口主题是 `android:Theme.Material.Light.NoActionBar`（本来就有启动白帧） | `res/values/themes.xml` |
 | 设置走 DataStore；导出 `snapshot()` 全量、导入 `restore()` 按**类型白名单**回写 | `SettingsRepository.kt:17,224-283`、`DataImporter.kt:101` |
 | `enableEdgeToEdge()` 只在 MainActivity；状态栏图标明暗未处理 | `MainActivity.kt:38` |
-| 文档把「深色底 + 单一绿强调」写成验收项 | `AGENTS.md:79`、`docs/manual-acceptance.md:21,44` |
+| 文档把「深色底 + 单一绿强调」写成验收项 | `AGENTS.md「代码风格」外观条目`、`docs/manual-acceptance.md:21,44` |
 | 单测 9 个全在 `domain/`，无 UI/主题测试；`docs/adr/` 为空 | `app/src/test/`、`docs/adr/.gitkeep` |
 
 ## 已确认的决策
@@ -205,7 +205,7 @@ fun SeedTimeTheme(
 - `app/src/main/java/com/binbin/seedtime/ui/settings/SettingsScreen.kt`（「外观」分区）
 - 剩余 9 个 UI 文件：仅做 sed 重命名（`Common.kt`、`SeedTimeNavHost.kt`、`HomeScreen.kt`、`StatsScreen.kt`、`AchievementScreen.kt`、`DdayScreen.kt`(+`kindColor` 改 `@Composable`)、`SubjectManageScreen.kt`、`LockConfigScreen.kt`、`WhitelistPickerScreen.kt`、`PermissionGuideScreen.kt`）
 - `app/src/main/res/values/strings.xml`（主题名 4 条、明暗 3 条、分区标题 1 条）
-- `AGENTS.md`（第 79 行改主题矩阵说明）
+- `AGENTS.md`（「代码风格」外观条目改主题矩阵说明）
 - `docs/manual-acceptance.md`（A1「深色底 + 单一绿强调」改成主题可切换的判定；C5 遮罩描述）
 - `docs/architecture.md`（若含主题章节则补一节）
 
@@ -233,9 +233,9 @@ fun SeedTimeTheme(
 - [x] 9. `MainActivity` / `LockActivity`：同步设窗口底色 + 传主题（锁机页 `forceDark = true`）
 - [x] 10. `LockAccessibilityService` 遮罩改用 `SeedPalettes.darkOf()`，删掉两处硬编码
 - [x] 11. `SettingsScreen` 新增「外观」分区（4 色卡 + 3 明暗 chips），`strings.xml` 补文案
-- [x] 12. 文档：`AGENTS.md:79`、`docs/manual-acceptance.md`、新增 `docs/adr/0001-theme-and-appearance.md`
+- [x] 12. 文档：`AGENTS.md「代码风格」外观条目`、`docs/manual-acceptance.md`、新增 `docs/adr/0001-theme-and-appearance.md`
 - [x] 13. 全量验证：`assembleDebug` + `testDebugUnitTest` + `lintDebug`
-- [ ] 14. 真机：8 组合逐页扫 + 冷启动零闪变 + 导出导入还原主题
+- [x] 14. 真机：8 组合逐页扫 + 冷启动零闪变 + 导出导入还原主题
 
 ## Verification
 
