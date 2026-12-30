@@ -9,7 +9,7 @@ import java.io.File
 /**
  * 结构性护栏：原先写在 AGENTS.md 里、但机器完全能判定的规则，全部落在这里。
  *
- * 每条护栏都配一条反例自检：喂给扫描器一份确定违规的样本，必须被判出来。
+ * 每条判定分支都配一条反例自检：喂给扫描器一份确定违规的样本，必须被判出来。
  * 少了反例自检，一条写错的正则或一条找不到文件的路径就能让护栏恒真。
  */
 class ArchitectureGuardTest {
@@ -75,7 +75,7 @@ class ArchitectureGuardTest {
         val offenders = Guards.network(sources)
         assertTrue(
             "联网只能发生在 " + Guards.NETWORK_ALLOWLIST + "（一次 GET GitHub Releases API）：" +
-                offenders.joinToString(),
+                offenders.joinToString() + "。import、全限定名、WebView、连接调用都在检查范围内",
             offenders.isEmpty()
         )
     }
@@ -91,6 +91,21 @@ class ArchitectureGuardTest {
         assertTrue(
             "扫描器没有认出第二条联网路径，护栏恒真",
             offenders == listOf("data/repo/SyncRepository.kt")
+        )
+    }
+
+    @Test
+    fun `反例自检 - 不写 import 的联网写法会被判出来`() {
+        val offenders = Guards.network(
+            mapOf(
+                Guards.NETWORK_ALLOWLIST to "import java.net.URL",
+                "data/repo/SyncRepository.kt" to "val c = java.net.URL(\"https://example.com\").openConnection()",
+                "ui/settings/SettingsScreen.kt" to "webView.loadUrl(\"https://example.com\")"
+            )
+        )
+        assertTrue(
+            "扫描器只认 import 行，绕开 import 的联网写法被判漏了，护栏恒真",
+            offenders == listOf("data/repo/SyncRepository.kt", "ui/settings/SettingsScreen.kt")
         )
     }
 
@@ -153,16 +168,118 @@ class ArchitectureGuardTest {
         assertTrue("扫描器没有认出漏掉的列，护栏恒真", problems.isNotEmpty())
     }
 
+    @Test
+    fun `反例自检 - 缺少索引语句会被判出来`() {
+        val step = MigrationPlan.steps.first { it.from == 1 && it.to == 2 }
+        val dropped = step.statements.filterNot { it.contains("index_tasks_projectId") }
+        val problems = Guards.migration(Repo.schema(1), Repo.schema(2), dropped)
+        assertTrue("扫描器没有认出缺少的索引语句，护栏恒真", problems.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - ADD COLUMN 的列定义与 schema 不一致会被判出来`() {
+        val step = MigrationPlan.steps.first { it.from == 1 && it.to == 2 }
+        val broken = step.statements.map { sql ->
+            if (sql.contains("ADD COLUMN `source`")) sql.replace("NOT NULL DEFAULT 'LIVE'", "NOT NULL") else sql
+        }
+        val problems = Guards.migration(Repo.schema(1), Repo.schema(2), broken)
+        assertTrue("扫描器没有认出列定义漂移（NOT NULL 却没有 DEFAULT），护栏恒真", problems.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - 迁移加了 schema 里不存在的列会被判出来`() {
+        val step = MigrationPlan.steps.first { it.from == 1 && it.to == 2 }
+        val extra = step.statements + "ALTER TABLE `sessions` ADD COLUMN `ghost` TEXT"
+        val problems = Guards.migration(Repo.schema(1), Repo.schema(2), extra)
+        assertTrue("扫描器没有认出 schema 里不存在的列，护栏恒真", problems.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - 已有列定义漂移却没有重建表会被判出来`() {
+        val step = MigrationPlan.steps.first { it.from == 1 && it.to == 2 }
+        val problems = Guards.migration(Repo.schema(1), driftedSchema(), step.statements)
+        assertTrue("扫描器没有认出已有列的类型漂移（SQLite 只能重建表），护栏恒真", problems.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - 重建表的建表语句写错会被判出来`() {
+        val step = MigrationPlan.steps.first { it.from == 1 && it.to == 2 }
+        val broken = step.statements +
+            "CREATE TABLE IF NOT EXISTS `sessions` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL)"
+        val problems = Guards.migration(Repo.schema(1), driftedSchema(), broken)
+        assertTrue("重建表的建表语句不在校验范围里，护栏恒真", problems.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - 已有表缺少新增索引会被判出来`() {
+        val step = MigrationPlan.steps.first { it.from == 1 && it.to == 2 }
+        val to = Repo.schema(2).mapValues { (name, table) ->
+            if (name != "sessions") {
+                table
+            } else {
+                table.copy(
+                    indexSqls = table.indexSqls +
+                        "CREATE INDEX IF NOT EXISTS `index_sessions_endedAt` ON `sessions` (`endedAt`)"
+                )
+            }
+        }
+        val problems = Guards.migration(Repo.schema(1), to, step.statements)
+        assertTrue("扫描器没有认出已有表缺少的新增索引，护栏恒真", problems.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - 删列却没有重建表会被判出来`() {
+        val step = MigrationPlan.steps.first { it.from == 1 && it.to == 2 }
+        // violationCount 在 1、2 两版都有，迁移里也没有它的 ADD COLUMN：删掉它只能靠重建表
+        val to = Repo.schema(2).mapValues { (name, table) ->
+            if (name != "sessions") {
+                table
+            } else {
+                table.copy(columns = table.columns.filterNot { it.name == "violationCount" })
+            }
+        }
+        val problems = Guards.migration(Repo.schema(1), to, step.statements)
+        assertTrue("扫描器没有认出删列（SQLite 只能重建表），护栏恒真", problems.isNotEmpty())
+    }
+
+    /** 把 2 版 schema 里 sessions.status 的类型改掉，模拟「改了实体列定义却忘了重建表」。 */
+    private fun driftedSchema(): Map<String, SchemaTable> = Repo.schema(2).mapValues { (name, table) ->
+        if (name != "sessions") {
+            table
+        } else {
+            table.copy(
+                columns = table.columns.map { column ->
+                    if (column.name == "status") column.copy(affinity = "INTEGER") else column
+                }
+            )
+        }
+    }
+
     // ---- domain 与 data 不写死界面文案 ----
 
     @Test
-    fun `domain 与 data 没有新增写死的中文文案`() {
+    fun `主源码没有写死的中文界面文案`() {
         val offenders = Guards.hardcodedText(Repo.sources)
         assertTrue(
-            "domain/ 与 data/ 拿不到 stringResource，界面文案必须留在 res/values/strings.xml。" +
+            "界面文案必须留在 res/values/strings.xml（domain/ 与 data/ 拿不到 stringResource，ui/ 与 service/ 也不许写死）。" +
                 "确需例外就把文件登记进 Guards.TEXT_ALLOWLIST 并写明理由：" + offenders.joinToString(),
             offenders.isEmpty()
         )
+    }
+
+    @Test
+    fun `反例自检 - 日志里的中文不算界面文案，同文件的界面文案仍会被判出来`() {
+        val logOnly = Guards.hardcodedText(
+            mapOf("service/demo/DemoService.kt" to "android.util.Log.i(\"SeedTime\", \"拦截切出: \" + pkg)")
+        )
+        assertTrue("日志文案被当成了界面文案，护栏会误报", logOnly.isEmpty())
+        val withUi = Guards.hardcodedText(
+            mapOf(
+                "service/demo/DemoService.kt" to
+                    "android.util.Log.i(\"SeedTime\", \"拦截切出\")\nval title = \"该休息了\""
+            )
+        )
+        assertTrue("同一文件里的界面文案被日志豁免一起放过了，护栏恒真", withUi.isNotEmpty())
     }
 
     @Test
@@ -170,27 +287,40 @@ class ArchitectureGuardTest {
         val offenders = Guards.hardcodedText(
             mapOf(
                 "domain/demo/Demo.kt" to "val label = \"开始专注\"",
-                "data/repo/DemoRepository.kt" to "val ok = \"已保存\""
+                "data/repo/DemoRepository.kt" to "val ok = \"已保存\"",
+                "ui/demo/DemoScreen.kt" to "Text(\"今日目标\")",
+                "service/demo/DemoWorker.kt" to "val title = \"该休息了\""
             )
         )
-        assertTrue("扫描器没有认出写死的中文文案，护栏恒真", offenders.size == 2)
+        assertTrue("扫描器没有认出写死的中文文案，护栏恒真", offenders.size == 4)
     }
 
     // ---- 透彩光只给两块卡 ----
 
     @Test
     fun `透彩光只出现在首页计时卡与账本主数字卡`() {
-        val offenders = Guards.glow(Repo.sources)
+        val problems = Guards.glow(Repo.sources)
         assertTrue(
-            "glow = true 只允许首页计时卡与账本主数字卡：" + offenders.joinToString(),
-            offenders.isEmpty()
+            "glow = true 只允许首页计时卡与账本主数字卡，各一块：" + problems.joinToString("；"),
+            problems.isEmpty()
         )
     }
 
     @Test
     fun `反例自检 - 第三处透彩光会被判出来`() {
-        val offenders = Guards.glow(mapOf("ui/settings/SettingsScreen.kt" to "SectionCard(glow = true) {}"))
-        assertTrue("扫描器没有认出第三处透彩光，护栏恒真", offenders.isNotEmpty())
+        val problems = Guards.glow(mapOf("ui/settings/SettingsScreen.kt" to "SectionCard(glow = true) {}"))
+        assertTrue("扫描器没有认出第三处透彩光，护栏恒真", problems.isNotEmpty())
+    }
+
+    @Test
+    fun `反例自检 - 白名单文件里加第二处透彩光会被判出来`() {
+        val problems = Guards.glow(
+            mapOf(
+                "ui/home/HomeScreen.kt" to "SectionCard(glow = true) {}\nSectionCard(glow = true) {}",
+                "ui/stats/StatsScreen.kt" to "SectionCard(glow = true) {}"
+            )
+        )
+        assertTrue("按文件放行就拦不住白名单文件里的第二处透彩光，护栏恒真", problems.isNotEmpty())
     }
 
     // ---- 依赖坐标统一走版本目录 ----
@@ -207,9 +337,12 @@ class ArchitectureGuardTest {
     @Test
     fun `反例自检 - 写死的依赖坐标会被判出来`() {
         val offenders = Guards.inlineCoordinates(
-            "dependencies {\n    implementation(\"androidx.core:core-ktx:1.17.0\")\n}"
+            "dependencies {\n" +
+                "    implementation(\"androidx.core:core-ktx:1.17.0\")\n" +
+                "    implementation(platform(\"androidx.compose:compose-bom:2026.02.01\"))\n" +
+                "}"
         )
-        assertTrue("扫描器没有认出写死的坐标，护栏恒真", offenders.isNotEmpty())
+        assertTrue("扫描器没有认出写死的坐标（含 platform 嵌套写法），护栏恒真", offenders.size == 2)
     }
 }
 
@@ -248,7 +381,19 @@ private object Repo {
                 val entity = entities.getJSONObject(i)
                 val name = entity.getString("tableName")
                 val fields = entity.getJSONArray("fields")
-                val columns = (0 until fields.length()).map { fields.getJSONObject(it).getString("columnName") }
+                val columns = (0 until fields.length()).map { index ->
+                    val field = fields.getJSONObject(index)
+                    SchemaColumn(
+                        name = field.getString("columnName"),
+                        affinity = field.getString("affinity"),
+                        notNull = field.optBoolean("notNull", false),
+                        defaultValue = if (field.has("defaultValue") && !field.isNull("defaultValue")) {
+                            field.getString("defaultValue")
+                        } else {
+                            null
+                        }
+                    )
+                }
                 val indexArray = entity.optJSONArray("indices")
                 val indices = if (indexArray == null) {
                     emptyList()
@@ -291,8 +436,33 @@ private data class SchemaTable(
     val name: String,
     val createSql: String,
     val indexSqls: List<String>,
-    val columns: List<String>
-)
+    val columns: List<SchemaColumn>
+) {
+    val columnNames: List<String> get() = columns.map { it.name }
+
+    fun column(name: String): SchemaColumn? = columns.firstOrNull { it.name == name }
+}
+
+/**
+ * 一列在某个 schema 版本里的定义。
+ *
+ * Room 打开数据库时就是按 affinity / notNull / defaultValue 这三项校验的，
+ * 只比列名等于什么都没校验：改了类型、可空性或默认值而迁移没跟上，装机即崩。
+ */
+private data class SchemaColumn(
+    val name: String,
+    val affinity: String,
+    val notNull: Boolean,
+    val defaultValue: String?
+) {
+    /** 写成 SQL 片段，便于和迁移里的 ADD COLUMN 定义逐字对照。 */
+    val definition: String
+        get() = buildString {
+            append(affinity)
+            if (notNull) append(" NOT NULL")
+            if (defaultValue != null) append(" DEFAULT ").append(defaultValue)
+        }
+}
 
 /** 纯函数扫描器：输入源码或清单文本，输出违规列表，测试里可以直接喂反例。 */
 private object Guards {
@@ -308,13 +478,16 @@ private object Guards {
         "domain/stats/SliceColors.kt" to "断言报错文案，不进界面",
         "domain/task/RepeatExpander.kt" to "断言报错文案，不进界面",
         "data/export/DataExporter.kt" to "CSV 表头与状态列是 docs/data-format.md 固定的格式契约",
-        "data/repo/SubjectRepository.kt" to "默认科目种子数据",
+        "data/repo/SubjectRepository.kt" to "预置科目种子值：写入数据库后即用户数据，ensureBuiltins 按名字去重，不能随语言变化",
         "data/db/MigrationPlan.kt" to "迁移步骤描述与断言报错文案",
         "data/db/SeedTimeDatabase.kt" to "断言报错文案，不进界面"
     )
 
     /** 允许透彩光的两个文件：首页计时卡与账本主数字卡。 */
     val GLOW_ALLOWLIST = setOf("ui/home/HomeScreen.kt", "ui/stats/StatsScreen.kt")
+
+    /** 全站允许的透彩光块数：首页计时卡 + 账本主数字卡，各一块。 */
+    const val GLOW_BUDGET = 2
 
     private val FORBIDDEN_PERMISSIONS = listOf(
         "QUERY_ALL_PACKAGES",
@@ -331,15 +504,23 @@ private object Guards {
         RegexOption.MULTILINE
     )
 
+    /** 不写 import 也能联网：全限定名、WebView、连接调用。只查 import 行等于给绕法留门。 */
+    private val NETWORK_USAGE = Regex(
+        """\b(java\.net|javax\.net|okhttp3|retrofit2|io\.ktor|org\.apache\.http)\.[A-Za-z]""" +
+            """|\bWebView\b|\bloadUrl\s*\(|\bopenConnection\s*\(|\bHttpURLConnection\b|\bSocket\s*\("""
+    )
+
     private val GLOW_ON = Regex("""\bglow\s*=\s*true""")
 
     private val CJK = Regex("""[\u4e00-\u9fff]""")
 
     private val INLINE_COORDINATE = Regex(
-        """\b(implementation|api|ksp|compileOnly|runtimeOnly|testImplementation|androidTestImplementation|debugImplementation|releaseImplementation)\s*\(\s*["']"""
+        """\b(implementation|api|ksp|compileOnly|runtimeOnly|testImplementation|androidTestImplementation|debugImplementation|releaseImplementation|platform|enforcedPlatform)\s*\(\s*["']"""
     )
 
     private val ADD_COLUMN = Regex("""^ALTER TABLE `(\w+)` ADD COLUMN `(\w+)` (.+)$""")
+
+    private val CREATE_TABLE = Regex("""^CREATE TABLE(?: IF NOT EXISTS)? `(\w+)`""")
 
     fun androidImports(sources: Map<String, String>): List<String> =
         sources.filterValues { ANDROID_IMPORT.containsMatchIn(Scan.of(it).code) }.keys.sorted()
@@ -349,19 +530,38 @@ private object Guards {
 
     fun network(sources: Map<String, String>): List<String> =
         sources.filter { (path, source) ->
-            path != NETWORK_ALLOWLIST && NETWORK_IMPORT.containsMatchIn(Scan.of(source).code)
+            if (path == NETWORK_ALLOWLIST) {
+                false
+            } else {
+                val code = Scan.of(source).code
+                NETWORK_IMPORT.containsMatchIn(code) || NETWORK_USAGE.containsMatchIn(code)
+            }
         }.keys.sorted()
 
-    fun glow(sources: Map<String, String>): List<String> =
-        sources.filter { (path, source) ->
-            path !in GLOW_ALLOWLIST && GLOW_ON.containsMatchIn(Scan.of(source).code)
-        }.keys.sorted()
+    /**
+     * 透彩光违规清单。
+     *
+     * 既看文件是不是白名单里的，也看全站总数：按文件放行的话，
+     * 在首页或账本页再加一块 glow 就直接过了，等于这条规则没人守。
+     */
+    fun glow(sources: Map<String, String>): List<String> {
+        val hits = sources
+            .mapValues { (_, source) -> GLOW_ON.findAll(Scan.of(source).code).count() }
+            .filterValues { it > 0 }
+        val problems = mutableListOf<String>()
+        hits.keys.filterNot { it in GLOW_ALLOWLIST }.sorted().forEach { path ->
+            problems += "文件不在透彩光白名单里：" + path
+        }
+        val total = hits.values.sum()
+        if (total != GLOW_BUDGET) {
+            problems += "全站 glow = true 应当恰好 " + GLOW_BUDGET + " 处（首页计时卡 + 账本主数字卡），实际 " + total + " 处"
+        }
+        return problems
+    }
 
     fun hardcodedText(sources: Map<String, String>): List<String> =
         sources.filter { (path, source) ->
-            (path.startsWith("domain/") || path.startsWith("data/")) &&
-                path !in TEXT_ALLOWLIST &&
-                Scan.of(source).literals.any { CJK.containsMatchIn(it) }
+            path !in TEXT_ALLOWLIST && Scan.literalsOutsideLogs(source).any { CJK.containsMatchIn(it) }
         }.keys.sorted()
 
     fun manifest(manifest: String): List<String> {
@@ -392,6 +592,8 @@ private object Guards {
         val problems = mutableListOf<String>()
         val normalized = statements.map { normalize(it) }
         fun declared(sql: String) = normalized.contains(normalize(sql))
+        val creates = normalized.mapNotNull { CREATE_TABLE.find(it) }
+        val alters = normalized.mapNotNull { ADD_COLUMN.find(it) }
 
         (to.keys - from.keys).forEach { name ->
             val table = to.getValue(name)
@@ -407,22 +609,37 @@ private object Guards {
             after.indexSqls.filterNot { it in before.indexSqls }.forEach { index ->
                 if (!declared(index)) problems += "缺少索引语句：" + name + " / " + index
             }
-            val added = after.columns - before.columns
-            val alters = normalized.mapNotNull { ADD_COLUMN.find(it) }
-                .filter { it.groupValues[1] == name }
-            added.forEach { column ->
-                val alter = alters.firstOrNull { it.groupValues[2] == column }
-                if (alter == null) {
-                    problems += "schema 新增了列 " + name + "." + column + "，迁移里没有对应的 ADD COLUMN"
-                } else if (alter.groupValues[3].contains("NOT NULL", ignoreCase = true) &&
-                    !alter.groupValues[3].contains("DEFAULT", ignoreCase = true)
-                ) {
-                    problems += "列 " + name + "." + column + " 声明 NOT NULL 却没有 DEFAULT，老行补不上"
+
+            // 已有列的定义漂移或删列：SQLite 不能就地改列，只能重建表
+            val drifted = after.columns.filter { column -> before.column(column.name)?.let { it != column } == true }
+            val removed = before.columnNames.filterNot { it in after.columnNames }
+            val tableCreates = creates.filter { it.groupValues[1] == name }
+            if (drifted.isNotEmpty() || removed.isNotEmpty()) {
+                val detail = (drifted.map { "改了 " + it.name } + removed.map { "删了 " + it }).joinToString("、")
+                if (tableCreates.isEmpty()) {
+                    problems += "表 " + name + " 的列定义变了（" + detail +
+                        "），SQLite 不能就地改列，迁移里没有重建表的建表语句"
                 }
             }
-            alters.forEach { alter ->
+            if (tableCreates.isNotEmpty() && !declared(after.createSql)) {
+                problems += "重建表 " + name + " 的建表语句与 schema 不一致"
+            }
+
+            val tableAlters = alters.filter { it.groupValues[1] == name }
+            (after.columnNames - before.columnNames).forEach { columnName ->
+                val alter = tableAlters.firstOrNull { it.groupValues[2] == columnName }
+                val expected = after.column(columnName)
+                when {
+                    alter == null ->
+                        problems += "schema 新增了列 " + name + "." + columnName + "，迁移里没有对应的 ADD COLUMN"
+                    expected != null && alter.groupValues[3] != expected.definition ->
+                        problems += "列 " + name + "." + columnName + " 的 ADD COLUMN 定义与 schema 不一致：迁移写的是「" +
+                            alter.groupValues[3] + "」，schema 要的是「" + expected.definition + "」"
+                }
+            }
+            tableAlters.forEach { alter ->
                 val column = alter.groupValues[2]
-                if (column !in after.columns) {
+                if (after.column(column) == null) {
                     problems += "迁移给 " + name + " 加了 schema 里不存在的列 " + column
                 }
             }
@@ -477,6 +694,44 @@ private class Scan(val code: String, val literals: List<String>) {
                 }
             }
             return Scan(code.toString(), literals)
+        }
+
+        /**
+         * 去掉注释与 `Log.*(...)` 实参之后的字符串字面量。
+         *
+         * 日志是诊断信息，不进界面；把日志文案算成界面文案，护栏会在 service/ 里满屏误报，
+         * 逼着人把整个文件塞进白名单——那等于把规则废掉。
+         */
+        fun literalsOutsideLogs(source: String): List<String> = of(maskLogCalls(of(source).code)).literals
+
+        private val LOG_CALL = Regex("""\b(?:android\.util\.)?Log\.(?:d|i|v|w|e|wtf)\s*\(""")
+
+        /** 把 `Log.*(...)` 的实参整段抹成空格，长度不变，下标仍然对得上。 */
+        private fun maskLogCalls(code: String): String {
+            val masked = StringBuilder(code)
+            var from = 0
+            while (true) {
+                val match = LOG_CALL.find(code, from) ?: break
+                var i = match.range.last + 1
+                var depth = 1
+                while (i < code.length && depth > 0) {
+                    when (code[i]) {
+                        '(' -> depth++
+                        ')' -> depth--
+                        '"' -> {
+                            i++
+                            while (i < code.length && code[i] != '"') {
+                                if (code[i] == '\\') i++
+                                i++
+                            }
+                        }
+                    }
+                    i++
+                }
+                for (j in match.range.first until minOf(i, code.length)) masked.setCharAt(j, ' ')
+                from = i
+            }
+            return masked.toString()
         }
 
         private const val TRIPLE_QUOTE = "\"\"\""
