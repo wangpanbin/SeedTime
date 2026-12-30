@@ -51,7 +51,7 @@
 
 ## 安全红线
 
-- 不得新增第二条联网路径、不得新增 `QUERY_ALL_PACKAGES`、不得申请 `SYSTEM_ALERT_WINDOW`。结构层面由 `ArchitectureGuardTest` 拦（网络 import、全限定名、`WebView`、连接调用；清单权限），语义层面（"顺便上报一次崩溃""加个远程配置"）只能靠人，破线需先改本文件与 `docs/release.md`。
+- 不得新增第二条联网路径、不得新增 `QUERY_ALL_PACKAGES`、不得申请 `SYSTEM_ALERT_WINDOW`。唯一例外是 `data/repo/UpdateRepository.kt` 里检查更新的那一次 GET。结构层面由 `ArchitectureGuardTest` 拦（网络 import、全限定名、`WebView`、连接调用；清单权限），语义层面（"顺便上报一次崩溃""加个远程配置"）只能靠人，破线需先改本文件与 `docs/release.md`。
 - 不得引入数据库破坏性回退；升版必须在 `data/db/MigrationPlan.kt` 登记真实迁移，缺一级就让它打不开。
 - PIN 只存 PBKDF2 派生结果与随机盐，比较用常数时间；账本哈希链写入必须与记录落库同事务；导出加密走 AES/GCM，密钥由用户口令派生、不硬编码。
 - 密钥文件与口令不得进版本库，也不得写进 `app/build.gradle.kts`。
