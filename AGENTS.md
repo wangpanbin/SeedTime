@@ -31,7 +31,7 @@
 
 规则本体在 `app/src/test/` 的测试里，改代码前先看对应测试的断言消息；本文件不重复叙述它们。
 
-- `ArchitectureGuardTest` —— 结构红线（domain 依赖、模糊、联网路径、清单权限、迁移与 schema、文案落位、透彩光、依赖坐标），每条都带反例自检。
+- `ArchitectureGuardTest` —— 结构红线（domain 依赖、模糊、联网路径、清单权限、迁移与 schema 逐列定义、文案落位、透彩光数量、依赖坐标），每条判定分支都带反例自检。
 - `data/db/MigrationPlanTest` —— 迁移计划与破坏性回退。
 - `ui/theme/GlassContrastTest`、`ui/theme/ThemePaletteTest` —— 色值可读性与色表语义。改色跑不过说明新色真的读不清，不要调松阈值。
 - `ui/motion/MotionSpecTest` —— 动效时序关系。
@@ -40,7 +40,7 @@
 ## 代码风格（机器判不了的部分）
 
 - Kotlin 官方风格，4 空格缩进；注释用中文。
-- 界面文案进 `res/values/strings.xml`；`domain/` 与 `data/` 只产出标识、枚举、数值，文案由 `ui/` 或 `service/` 拼装（例外清单与理由在 `ArchitectureGuardTest` 的 `TEXT_ALLOWLIST`）。
+- 界面文案进 `res/values/strings.xml`；`domain/` 与 `data/` 只产出标识、枚举、数值，文案由 `ui/` 或 `service/` 拼装（例外清单与理由在 `ArchitectureGuardTest.kt` 同文件的 `Guards.TEXT_ALLOWLIST`）。
 - 落库存稳定 key，不存展示名；旧中文值在 `from()` 里做别名兼容。
 - 外观是液态玻璃矩阵：4 柔光色组 × 明暗三态（ADR-0003 取代 ADR-0001 的色表机制）。功能色手写在 `ui/theme/Palette.kt`，面与描边由 `ui/theme/Glass.kt` 合成，不手写、不做动态取色。
 - 玻璃是拟态的（清透面 + 顶左渐变棱 + 同色焦散底影），只给页面级容器卡（`SectionCard` / `GlassContainer`）；Dialog / Chip / TextField 不进玻璃。
@@ -51,7 +51,7 @@
 
 ## 安全红线
 
-- 不得新增第二条联网路径、不得新增 `QUERY_ALL_PACKAGES`、不得申请 `SYSTEM_ALERT_WINDOW`。结构层面由 `ArchitectureGuardTest` 拦；语义层面（"顺便上报一次崩溃""加个远程配置"）只能靠人，破线需先改本文件与 `docs/release.md`。
+- 不得新增第二条联网路径、不得新增 `QUERY_ALL_PACKAGES`、不得申请 `SYSTEM_ALERT_WINDOW`。结构层面由 `ArchitectureGuardTest` 拦（网络 import、全限定名、`WebView`、连接调用；清单权限），语义层面（"顺便上报一次崩溃""加个远程配置"）只能靠人，破线需先改本文件与 `docs/release.md`。
 - 不得引入数据库破坏性回退；升版必须在 `data/db/MigrationPlan.kt` 登记真实迁移，缺一级就让它打不开。
 - PIN 只存 PBKDF2 派生结果与随机盐，比较用常数时间；账本哈希链写入必须与记录落库同事务；导出加密走 AES/GCM，密钥由用户口令派生、不硬编码。
 - 密钥文件与口令不得进版本库，也不得写进 `app/build.gradle.kts`。
@@ -61,6 +61,7 @@
 
 - 构建报错可能对不上眼前的源码：先 `gradlew.bat --stop`、结束残留的 `kotlin-compiler-embeddable`，再 `compileDebugKotlin --rerun-tasks` 全量重编确认，不要据此断言代码有错而急着改源码。
 - JDK 25 下 Kotlin 回退到 JVM_24 目标，构建时会打印该警告，属正常现象。
+- `app/build.gradle.kts` 里 `testOptions.unitTests.isIncludeAndroidResources` 与 `androidComponents.beforeVariants` 的 `enableUnitTest` 缺一不可，且必须转 `HasUnitTestBuilder`（写成 `variant.enableUnitTest` 或转 `ApplicationVariantBuilder` 编译不过）。CI 只跑 `testDebugUnitTest`，删掉一处不会红。
 - 改 workflow 先在临时分支 `workflow_dispatch` 试跑，别直接打 tag。
 
 ## 协作约定
