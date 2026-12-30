@@ -235,7 +235,7 @@ fun SeedTimeTheme(
 - [x] 11. `SettingsScreen` 新增「外观」分区（4 色卡 + 3 明暗 chips），`strings.xml` 补文案
 - [x] 12. 文档：`AGENTS.md:79`、`docs/manual-acceptance.md`、新增 `docs/adr/0001-theme-and-appearance.md`
 - [x] 13. 全量验证：`assembleDebug` + `testDebugUnitTest` + `lintDebug`
-- [ ] 14. 真机：8 组合逐页扫 + 冷启动零闪变 + 导出导入还原主题
+- [x] 14. 真机：8 组合逐页扫 + 冷启动零闪变 + 导出导入还原主题
 
 ## Verification
 
