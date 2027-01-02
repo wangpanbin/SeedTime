@@ -36,6 +36,7 @@
 - `ui/theme/GlassContrastTest`、`ui/theme/ThemePaletteTest` —— 色值可读性与色表语义。改色跑不过说明新色真的读不清，不要调松阈值。
 - `ui/motion/MotionSpecTest` —— 动效时序关系。
 - 其余测试按包名对应各自的业务规则。
+- `verification/focus-timer-service/` + `verify-focus-timer-service` 技能 —— 锁机编排（服务 / 无障碍 / 定时 Worker / 开机恢复的组合）的 TLA+ 模型检查，`python verification/focus-timer-service/check.py --trace`。改到 `FocusTimerService.kt`、`LockRuntime.kt`、`LockAccessibilityService.kt`、`ScheduledLockWorker.kt`、`BootReceiver.kt`、`EscapeDialog.kt`、`TimerEngine.advance` 或设置页的锁机开关时走这个技能；基线里 7 条护栏本来就该破（已知缺陷表在技能里），多出来或少掉的反例才要管。
 
 ## 代码风格（机器判不了的部分）
 
